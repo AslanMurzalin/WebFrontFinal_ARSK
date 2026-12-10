@@ -1,0 +1,36 @@
+from fastapi import FastAPI, Response, status
+from redis.asyncio import from_url as redis_from_url
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import create_async_engine
+
+from webfront.config import settings
+
+app = FastAPI(
+    title="Lightweight Community & Voice Hub API",
+    version="1.0.0",
+    openapi_url="/api/v1/openapi.json",
+)
+
+
+@app.get("/api/v1/healthz")
+async def healthz() -> dict[str, str]:
+    """Liveness probe."""
+    return {"status": "ok"}
+
+
+@app.get("/api/v1/readyz")
+async def readyz(response: Response) -> dict[str, str]:
+    """Readiness probe verifying PostgreSQL and Redis connectivity."""
+    engine = create_async_engine(settings.database_url, pool_pre_ping=True)
+    redis_client = redis_from_url(settings.redis_url)
+    try:
+        async with engine.connect() as conn:
+            await conn.execute(text("SELECT 1"))
+        await redis_client.ping()
+        return {"status": "ok"}
+    except Exception:
+        response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+        return {"status": "degraded"}
+    finally:
+        await redis_client.aclose()
+        await engine.dispose()
