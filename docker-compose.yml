@@ -25,7 +25,7 @@ services:
 
   livekit:
     image: livekit/livekit-server:latest
-    command: --dev --bind 0.0.0.0 --node-ip 127.0.0.1 --keys "devkey: devsecret-at-least-32-bytes-long-key"
+    command: ["--dev", "--bind", "0.0.0.0", "--node-ip", "127.0.0.1", "--keys", "devkey: devsecret-at-least-32-bytes-long-key"]
     ports:
       - "7880:7880"
       - "7881:7881"
