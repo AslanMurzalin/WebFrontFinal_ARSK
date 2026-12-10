@@ -64,7 +64,12 @@ export default function HomePage() {
     });
     if (!res.ok) {
       const err = await res.json().catch(() => ({ detail: res.statusText }));
-      throw new Error(err.detail ?? "Request failed");
+      const msg = Array.isArray(err.detail)
+        ? err.detail.map((d: { msg?: string }) => d.msg ?? "Validation error").join(", ")
+        : typeof err.detail === "string"
+          ? err.detail
+          : "Request failed";
+      throw new Error(msg);
     }
     if (res.status === 204) return undefined as T;
     return res.json();
@@ -221,7 +226,8 @@ export default function HomePage() {
             <input
               type="text"
               required
-              placeholder="Username (lowercase)"
+              minLength={3}
+              placeholder="Username"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               className="w-full rounded-lg bg-zinc-950 border border-zinc-800 px-3 py-2 text-sm outline-none focus:border-indigo-500"
