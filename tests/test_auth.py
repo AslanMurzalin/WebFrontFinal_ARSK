@@ -37,7 +37,7 @@ def test_register_login_me_refresh_and_logout(client: TestClient) -> None:
         "/api/v1/auth/register",
         json={
             "email": "aslan@example.kz",
-            "username": "aslan_dev",
+            "username": "Aslan_Dev",
             "display_name": "Aslan",
             "password": "supersecretpassword",
         },
