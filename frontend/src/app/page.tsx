@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Hash, Headphones, LogIn, LogOut, Plus, Send, UserPlus, Wifi, WifiOff } from "lucide-react";
+import { Hash, Headphones, LogIn, LogOut, Mic, MicOff, Plus, Send, UserPlus, Wifi, WifiOff } from "lucide-react";
+import { Room, RoomEvent, Track } from "livekit-client";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 const WS_URL = process.env.NEXT_PUBLIC_WS_URL ?? "ws://localhost:8000/ws";
@@ -28,9 +29,13 @@ export default function HomePage() {
   const [draft, setDraft] = useState("");
   const [wsConnected, setWsConnected] = useState(false);
   const [voiceRoom, setVoiceRoom] = useState<string | null>(null);
+  const [micMuted, setMicMuted] = useState(false);
+  const [voiceError, setVoiceError] = useState<string | null>(null);
   const [inviteCode, setInviteCode] = useState<string | null>(null);
 
   const wsRef = useRef<WebSocket | null>(null);
+  const roomRef = useRef<Room | null>(null);
+  const audioContainerRef = useRef<HTMLDivElement | null>(null);
   const activeChannelRef = useRef<string | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   activeChannelRef.current = activeChannelId;
@@ -189,10 +194,51 @@ export default function HomePage() {
   }
 
   async function joinVoice(channelId: string) {
-    const res = await apiFetch<{ room_name: string }>(`/api/v1/channels/${channelId}/voice/token`, {
-      method: "POST",
-    });
-    setVoiceRoom(res.room_name);
+    setVoiceError(null);
+    await leaveVoice();
+    try {
+      const res = await apiFetch<{ token: string; livekit_url: string; room_name: string }>(
+        `/api/v1/channels/${channelId}/voice/token`,
+        { method: "POST" }
+      );
+      const room = new Room();
+      room.on(RoomEvent.TrackSubscribed, (track) => {
+        if (track.kind === Track.Kind.Audio && audioContainerRef.current) {
+          const el = track.attach();
+          audioContainerRef.current.appendChild(el);
+        }
+      });
+      room.on(RoomEvent.TrackUnsubscribed, (track) => {
+        track.detach().forEach((el) => el.remove());
+      });
+      await room.connect(res.livekit_url, res.token);
+      await room.localParticipant.setMicrophoneEnabled(true);
+      roomRef.current = room;
+      setMicMuted(false);
+      setVoiceRoom(res.room_name);
+    } catch (err) {
+      setVoiceError(err instanceof Error ? err.message : "Voice connection failed");
+    }
+  }
+
+  async function toggleMute() {
+    const room = roomRef.current;
+    if (!room) return;
+    const nextMuted = !micMuted;
+    await room.localParticipant.setMicrophoneEnabled(!nextMuted);
+    setMicMuted(nextMuted);
+  }
+
+  async function leaveVoice() {
+    if (roomRef.current) {
+      await roomRef.current.disconnect();
+      roomRef.current = null;
+    }
+    if (audioContainerRef.current) {
+      audioContainerRef.current.innerHTML = "";
+    }
+    setVoiceRoom(null);
+    setMicMuted(false);
   }
 
   async function sendMessage(e: React.FormEvent) {
@@ -329,10 +375,25 @@ export default function HomePage() {
 
         {/* Sticky Voice & Connection Footer */}
         <div className="border-t border-zinc-800/80 p-3 space-y-2 bg-zinc-950/60">
+          <div ref={audioContainerRef} className="hidden" />
+          {voiceError && (
+            <div className="text-[11px] text-red-300 bg-red-950/50 px-2 py-1 rounded break-words">
+              {voiceError}
+            </div>
+          )}
           {voiceRoom && (
-            <div className="flex items-center justify-between text-xs text-emerald-400 bg-emerald-950/40 px-2 py-1 rounded">
-              <span className="truncate">Voice: {voiceRoom.slice(0, 14)}...</span>
-              <button onClick={() => setVoiceRoom(null)} className="text-zinc-400 hover:text-white">Leave</button>
+            <div className="flex items-center justify-between gap-1 text-xs text-emerald-400 bg-emerald-950/40 px-2 py-1 rounded">
+              <span className="truncate">Voice: {voiceRoom.slice(0, 12)}...</span>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  onClick={toggleMute}
+                  title={micMuted ? "Unmute" : "Mute"}
+                  className={micMuted ? "text-red-400 hover:text-red-300" : "text-emerald-300 hover:text-white"}
+                >
+                  {micMuted ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
+                </button>
+                <button onClick={leaveVoice} className="text-zinc-400 hover:text-white">Leave</button>
+              </div>
             </div>
           )}
           <div className="flex items-center justify-between text-xs">
