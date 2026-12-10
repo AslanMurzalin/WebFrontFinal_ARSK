@@ -59,6 +59,17 @@ def test_voice_upload_and_telegram_integrations(client: TestClient) -> None:
     assert vt.status_code == 200
     assert vt.json()["room_name"].startswith("guild-")
 
+    # Custom BYO Voice Node URL override
+    patch_vn = client.patch(
+        f"/api/v1/guilds/{guild['id']}/voice-node",
+        json={"voice_node_url": "wss://clan-voice.example.kz"},
+        headers=headers,
+    )
+    assert patch_vn.status_code == 200
+    vt_custom = client.post(f"/api/v1/channels/{voice_id}/voice/token", headers=headers)
+    assert vt_custom.status_code == 200
+    assert vt_custom.json()["livekit_url"] == "wss://clan-voice.example.kz"
+
     # R2 presign rejects bad MIME, accepts image/png
     bad_up = client.post(
         "/api/v1/uploads/presign",

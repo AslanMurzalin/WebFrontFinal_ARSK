@@ -41,6 +41,7 @@ class Guild(Base):
     name: Mapped[str] = mapped_column(String(64))
     owner_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
     icon_url: Mapped[str | None] = mapped_column(Text, default=None)
+    voice_node_url: Mapped[str | None] = mapped_column(Text, default=None)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 

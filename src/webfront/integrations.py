@@ -13,7 +13,7 @@ from webfront.auth import get_current_user
 from webfront.config import settings
 from webfront.db import get_db
 from webfront.guilds import require_guild_member
-from webfront.models import Channel, User
+from webfront.models import Channel, Guild, User
 from webfront.ws import broadcaster
 
 router = APIRouter(prefix="/api/v1", tags=["Integrations"])
@@ -106,8 +106,10 @@ async def create_voice_token(
         "exp": now + timedelta(minutes=10),
         "video": {"room": room_name, "roomJoin": True, "canPublish": True, "canSubscribe": True},
     }
+    guild = await db.get(Guild, channel.guild_id)
+    target_livekit_url = guild.voice_node_url if guild and guild.voice_node_url else settings.livekit_url
     token = jwt.encode(claims, settings.livekit_api_secret, algorithm="HS256")
-    return VoiceTokenResponse(token=token, livekit_url=settings.livekit_url, room_name=room_name)
+    return VoiceTokenResponse(token=token, livekit_url=target_livekit_url, room_name=room_name)
 
 
 @router.post("/webhooks/livekit")
