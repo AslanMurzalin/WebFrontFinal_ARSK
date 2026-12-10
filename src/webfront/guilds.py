@@ -26,7 +26,12 @@ class GuildOut(BaseModel):
     name: str
     owner_id: UUID
     icon_url: str | None
+    voice_node_url: str | None = None
     created_at: datetime
+
+
+class UpdateVoiceNodeRequest(BaseModel):
+    voice_node_url: str | None = Field(default=None, pattern=r"^wss?://[^\s]+$")
 
 
 class CreateChannelRequest(BaseModel):
@@ -105,6 +110,24 @@ async def create_guild(
     await db.commit()
     await db.refresh(guild)
     broadcaster.subscribe_user_to_guild(current_user.id, guild.id)
+    return GuildOut.model_validate(guild)
+
+
+@router.patch("/guilds/{guild_id}/voice-node", response_model=GuildOut)
+async def update_voice_node(
+    guild_id: UUID,
+    payload: UpdateVoiceNodeRequest,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> GuildOut:
+    """Configure an optional custom LiveKit voice node URL for a guild (OWNER only)."""
+    await require_guild_member(db, guild_id, current_user.id, allowed_roles=("OWNER",))
+    guild = await db.get(Guild, guild_id)
+    if not guild:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Guild not found")
+    guild.voice_node_url = payload.voice_node_url
+    await db.commit()
+    await db.refresh(guild)
     return GuildOut.model_validate(guild)
 
 
