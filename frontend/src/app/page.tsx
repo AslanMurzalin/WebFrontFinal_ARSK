@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Hash, Headphones, LogOut, Plus, Send, UserPlus, Wifi, WifiOff } from "lucide-react";
+import { Hash, Headphones, LogIn, LogOut, Plus, Send, UserPlus, Wifi, WifiOff } from "lucide-react";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 const WS_URL = process.env.NEXT_PUBLIC_WS_URL ?? "ws://localhost:8000/ws";
@@ -32,7 +32,26 @@ export default function HomePage() {
 
   const wsRef = useRef<WebSocket | null>(null);
   const activeChannelRef = useRef<string | null>(null);
+  const bottomRef = useRef<HTMLDivElement | null>(null);
   activeChannelRef.current = activeChannelId;
+
+  useEffect(() => {
+    const savedToken = localStorage.getItem("qazcord_token");
+    const savedUser = localStorage.getItem("qazcord_user");
+    if (savedToken && savedUser) {
+      setToken(savedToken);
+      try {
+        setUser(JSON.parse(savedUser));
+      } catch {
+        localStorage.removeItem("qazcord_token");
+        localStorage.removeItem("qazcord_user");
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages]);
 
   async function apiFetch<T>(path: string, init?: RequestInit, authToken = token): Promise<T> {
     const res = await fetch(`${API_URL}${path}`, {
@@ -66,6 +85,8 @@ export default function HomePage() {
       });
       setToken(data.access_token);
       setUser(data.user);
+      localStorage.setItem("qazcord_token", data.access_token);
+      localStorage.setItem("qazcord_user", JSON.stringify(data.user));
     } catch (err) {
       setAuthError(err instanceof Error ? err.message : "Auth failed");
     }
@@ -115,6 +136,42 @@ export default function HomePage() {
     });
     setGuilds((prev) => [...prev, g]);
     setActiveGuildId(g.id);
+  }
+
+  async function joinByInvite() {
+    const code = window.prompt("Enter invite code:");
+    if (!code) return;
+    try {
+      const g = await apiFetch<Guild>(`/api/v1/invites/${code.trim()}/join`, {
+        method: "POST",
+      });
+      setGuilds((prev) => (prev.some((x) => x.id === g.id) ? prev : [...prev, g]));
+      setActiveGuildId(g.id);
+    } catch (err) {
+      window.alert(err instanceof Error ? err.message : "Failed to join");
+    }
+  }
+
+  async function createChannel() {
+    if (!activeGuildId) return;
+    const name = window.prompt("Channel name (e.g. dev):");
+    if (!name) return;
+    const ch = await apiFetch<Channel>(`/api/v1/guilds/${activeGuildId}/channels`, {
+      method: "POST",
+      body: JSON.stringify({ name: name.trim(), type: "TEXT" }),
+    });
+    setChannels((prev) => [...prev, ch]);
+    setActiveChannelId(ch.id);
+  }
+
+  function logout() {
+    localStorage.removeItem("qazcord_token");
+    localStorage.removeItem("qazcord_user");
+    setToken(null);
+    setUser(null);
+    setGuilds([]);
+    setChannels([]);
+    setMessages([]);
   }
 
   async function createInvite() {
@@ -220,6 +277,13 @@ export default function HomePage() {
         >
           <Plus className="w-5 h-5" />
         </button>
+        <button
+          onClick={joinByInvite}
+          title="Join by Invite Code"
+          className="w-11 h-11 rounded-2xl bg-zinc-900 border border-zinc-800 hover:border-indigo-500 text-indigo-400 flex items-center justify-center"
+        >
+          <LogIn className="w-5 h-5" />
+        </button>
       </aside>
 
       {/* Column 2: Channels & Voice Bar */}
@@ -227,9 +291,14 @@ export default function HomePage() {
         <div className="h-12 px-4 border-b border-zinc-800/80 flex items-center justify-between">
           <span className="font-semibold text-sm truncate">{activeGuild?.name ?? "No Server"}</span>
           {activeGuild && (
-            <button onClick={createInvite} title="Create Invite" className="text-zinc-400 hover:text-zinc-100">
-              <UserPlus className="w-4 h-4" />
-            </button>
+            <div className="flex items-center gap-2">
+              <button onClick={createChannel} title="Create Channel" className="text-zinc-400 hover:text-zinc-100">
+                <Plus className="w-4 h-4" />
+              </button>
+              <button onClick={createInvite} title="Create Invite" className="text-zinc-400 hover:text-zinc-100">
+                <UserPlus className="w-4 h-4" />
+              </button>
+            </div>
           )}
         </div>
         {inviteCode && (
@@ -265,7 +334,7 @@ export default function HomePage() {
               {wsConnected ? <Wifi className="w-3.5 h-3.5 text-emerald-400" /> : <WifiOff className="w-3.5 h-3.5 text-amber-400" />}
               <span className="font-medium truncate">{user.username}</span>
             </div>
-            <button onClick={() => setToken(null)} title="Logout" className="text-zinc-400 hover:text-red-400">
+            <button onClick={logout} title="Logout" className="text-zinc-400 hover:text-red-400">
               <LogOut className="w-4 h-4" />
             </button>
           </div>
@@ -289,6 +358,7 @@ export default function HomePage() {
               <p className="text-zinc-200 break-words">{m.content}</p>
             </div>
           ))}
+          <div ref={bottomRef} />
         </div>
 
         <form onSubmit={sendMessage} className="p-3 border-t border-zinc-800/80 flex gap-2">
