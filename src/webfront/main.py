@@ -23,6 +23,10 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     try:
         async with engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
+            if conn.dialect.name == "postgresql":
+                await conn.execute(
+                    text("ALTER TABLE guilds ADD COLUMN IF NOT EXISTS voice_node_url TEXT")
+                )
     except Exception:
         # Allow app startup/unit tests even when Postgres is offline
         pass
