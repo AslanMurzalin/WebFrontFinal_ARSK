@@ -7,6 +7,7 @@ from webfront.auth import router as auth_router
 from webfront.config import settings
 from webfront.guilds import router as guilds_router
 from webfront.messages import router as messages_router
+from webfront.ws import router as ws_router
 
 app = FastAPI(
     title="Lightweight Community & Voice Hub API",
@@ -16,6 +17,7 @@ app = FastAPI(
 app.include_router(auth_router)
 app.include_router(guilds_router)
 app.include_router(messages_router)
+app.include_router(ws_router)
 
 
 @app.get("/api/v1/healthz")
