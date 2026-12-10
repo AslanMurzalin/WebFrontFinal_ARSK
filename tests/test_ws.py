@@ -83,3 +83,47 @@ def test_websocket_auth_ping_and_message_broadcast(client: TestClient) -> None:
         assert event["op"] == "MESSAGE_CREATE"
         assert event["channel_id"] == general_id
         assert event["data"]["content"] == "live hello"
+
+
+def test_websocket_receives_messages_after_joining_guild(client: TestClient) -> None:
+    # Owner registers and creates guild + invite
+    owner_token = client.post(
+        "/api/v1/auth/register",
+        json={"email": "o2@example.kz", "username": "owner2", "display_name": "Owner2", "password": "supersecretpassword"},
+    ).json()["access_token"]
+    guild_id = client.post(
+        "/api/v1/guilds",
+        json={"name": "Dynamic Guild"},
+        headers={"Authorization": f"Bearer {owner_token}"},
+    ).json()["id"]
+    general_id = client.get(
+        f"/api/v1/guilds/{guild_id}/channels",
+        headers={"Authorization": f"Bearer {owner_token}"},
+    ).json()[0]["id"]
+    code = client.post(
+        f"/api/v1/guilds/{guild_id}/invites",
+        json={},
+        headers={"Authorization": f"Bearer {owner_token}"},
+    ).json()["code"]
+
+    # Joiner connects to /ws BEFORE joining the guild
+    joiner_token = client.post(
+        "/api/v1/auth/register",
+        json={"email": "j2@example.kz", "username": "joiner2", "display_name": "Joiner2", "password": "supersecretpassword"},
+    ).json()["access_token"]
+
+    with client.websocket_connect("/ws") as ws:
+        ws.send_json({"op": "AUTH", "token": joiner_token})
+        ready = ws.receive_json()
+        assert ready["guild_ids"] == []
+
+        assert client.post(f"/api/v1/invites/{code}/join", headers={"Authorization": f"Bearer {joiner_token}"}).status_code == 200
+
+        client.post(
+            f"/api/v1/channels/{general_id}/messages",
+            json={"client_nonce": str(uuid4()), "content": "instant without refresh"},
+            headers={"Authorization": f"Bearer {owner_token}"},
+        )
+        event = ws.receive_json()
+        assert event["op"] == "MESSAGE_CREATE"
+        assert event["data"]["content"] == "instant without refresh"

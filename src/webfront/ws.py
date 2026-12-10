@@ -14,17 +14,28 @@ router = APIRouter(tags=["WebSocket"])
 
 
 class EventBroadcaster:
-    """In-process guild event broadcaster for WebSocket connections."""
+    """In-process guild event broadcaster with dynamic user-to-guild subscriptions."""
 
     def __init__(self) -> None:
         self._guild_sockets: dict[UUID, set[WebSocket]] = defaultdict(set)
+        self._user_sockets: dict[UUID, set[WebSocket]] = defaultdict(set)
+        self._socket_guilds: dict[WebSocket, set[UUID]] = defaultdict(set)
 
-    def subscribe(self, guild_ids: list[UUID], ws: WebSocket) -> None:
+    def connect_user(self, user_id: UUID, guild_ids: list[UUID], ws: WebSocket) -> None:
+        self._user_sockets[user_id].add(ws)
         for gid in guild_ids:
             self._guild_sockets[gid].add(ws)
+            self._socket_guilds[ws].add(gid)
 
-    def unsubscribe(self, guild_ids: list[UUID], ws: WebSocket) -> None:
-        for gid in guild_ids:
+    def subscribe_user_to_guild(self, user_id: UUID, guild_id: UUID) -> None:
+        """Subscribe all active sockets of user_id to a newly created or joined guild."""
+        for ws in list(self._user_sockets.get(user_id, ())):
+            self._guild_sockets[guild_id].add(ws)
+            self._socket_guilds[ws].add(guild_id)
+
+    def disconnect_user(self, user_id: UUID, ws: WebSocket) -> None:
+        self._user_sockets[user_id].discard(ws)
+        for gid in self._socket_guilds.pop(ws, ()):
             self._guild_sockets[gid].discard(ws)
 
     async def publish_guild(self, guild_id: UUID, event: dict[str, Any]) -> None:
@@ -35,7 +46,8 @@ class EventBroadcaster:
             except Exception:
                 dead.append(ws)
         for ws in dead:
-            self._guild_sockets[guild_id].discard(ws)
+            for gid in self._socket_guilds.pop(ws, ()):
+                self._guild_sockets[gid].discard(ws)
 
 
 broadcaster = EventBroadcaster()
@@ -45,7 +57,7 @@ broadcaster = EventBroadcaster()
 async def websocket_gateway(ws: WebSocket) -> None:
     """Real-time WebSocket gateway supporting AUTH, READY, PING/PONG, and TYPING_START."""
     await ws.accept()
-    guild_ids: list[UUID] = []
+    user_id: UUID | None = None
 
     try:
         auth_frame = await ws.receive_json()
@@ -63,7 +75,7 @@ async def websocket_gateway(ws: WebSocket) -> None:
                 await db.scalars(select(GuildMember.guild_id).where(GuildMember.user_id == user_id))
             )
 
-        broadcaster.subscribe(guild_ids, ws)
+        broadcaster.connect_user(user_id, guild_ids, ws)
         await ws.send_json(
             {
                 "op": "READY",
@@ -83,18 +95,17 @@ async def websocket_gateway(ws: WebSocket) -> None:
                     gid = UUID(str(frame["guild_id"]))
                 except ValueError:
                     continue
-                if gid in guild_ids:
-                    await broadcaster.publish_guild(
-                        gid,
-                        {
-                            "op": "TYPING_START",
-                            "channel_id": str(frame["channel_id"]),
-                            "user_id": str(user_id),
-                            "ts": datetime.now(timezone.utc).isoformat(),
-                        },
-                    )
+                await broadcaster.publish_guild(
+                    gid,
+                    {
+                        "op": "TYPING_START",
+                        "channel_id": str(frame["channel_id"]),
+                        "user_id": str(user_id),
+                        "ts": datetime.now(timezone.utc).isoformat(),
+                    },
+                )
     except WebSocketDisconnect:
         pass
     finally:
-        if guild_ids:
-            broadcaster.unsubscribe(guild_ids, ws)
+        if user_id is not None:
+            broadcaster.disconnect_user(user_id, ws)
