@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from webfront.auth import get_current_user
 from webfront.db import get_db
 from webfront.models import Channel, Guild, GuildMember, Invite, User
+from webfront.ws import broadcaster
 
 router = APIRouter(prefix="/api/v1", tags=["Guilds & Channels"])
 
@@ -103,6 +104,7 @@ async def create_guild(
     db.add(Channel(guild_id=guild.id, name="Lounge", type="VOICE", position=1))
     await db.commit()
     await db.refresh(guild)
+    broadcaster.subscribe_user_to_guild(current_user.id, guild.id)
     return GuildOut.model_validate(guild)
 
 
@@ -192,5 +194,6 @@ async def join_via_invite(
 
     db.add(GuildMember(guild_id=guild_id, user_id=current_user.id, role="MEMBER"))
     await db.commit()
+    broadcaster.subscribe_user_to_guild(current_user.id, guild_id)
     guild = await db.get(Guild, guild_id)
     return GuildOut.model_validate(guild)
