@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from webfront.auth import router as auth_router
 from webfront.config import settings
 from webfront.guilds import router as guilds_router
+from webfront.integrations import router as integrations_router
 from webfront.messages import router as messages_router
 from webfront.ws import router as ws_router
 
@@ -17,6 +18,7 @@ app = FastAPI(
 app.include_router(auth_router)
 app.include_router(guilds_router)
 app.include_router(messages_router)
+app.include_router(integrations_router)
 app.include_router(ws_router)
 
 
