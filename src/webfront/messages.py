@@ -11,6 +11,7 @@ from webfront.auth import get_current_user
 from webfront.db import get_db
 from webfront.guilds import require_guild_member
 from webfront.models import Channel, Message, User
+from webfront.ws import broadcaster
 
 router = APIRouter(prefix="/api/v1/channels", tags=["Messages"])
 
@@ -51,7 +52,7 @@ async def list_messages(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> list[MessageOut]:
-    await _get_member_channel(db, channel_id, current_user.id)
+    channel = await _get_member_channel(db, channel_id, current_user.id)
 
     stmt = select(Message).where(Message.channel_id == channel_id)
     if after_seq is not None:
@@ -73,7 +74,7 @@ async def create_message(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> MessageOut:
-    await _get_member_channel(db, channel_id, current_user.id)
+    channel = await _get_member_channel(db, channel_id, current_user.id)
 
     existing = await db.scalar(
         select(Message).where(
@@ -116,4 +117,15 @@ async def create_message(
         raise
 
     await db.refresh(msg)
-    return MessageOut.model_validate(msg)
+    out = MessageOut.model_validate(msg)
+    await broadcaster.publish_guild(
+        channel.guild_id,
+        {
+            "op": "MESSAGE_CREATE",
+            "channel_id": str(channel_id),
+            "seq": out.seq,
+            "ts": out.created_at.isoformat(),
+            "data": out.model_dump(mode="json"),
+        },
+    )
+    return out
