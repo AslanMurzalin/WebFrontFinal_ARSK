@@ -1,3 +1,6 @@
+from contextlib import asynccontextmanager
+from collections.abc import AsyncIterator
+
 from fastapi import FastAPI, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 from redis.asyncio import from_url as redis_from_url
@@ -6,15 +9,30 @@ from sqlalchemy.ext.asyncio import create_async_engine
 
 from webfront.auth import router as auth_router
 from webfront.config import settings
+from webfront.db import Base, engine
 from webfront.guilds import router as guilds_router
 from webfront.integrations import router as integrations_router
 from webfront.messages import router as messages_router
 from webfront.ws import router as ws_router
 
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    """Ensure DB tables exist on startup in dev/local environments."""
+    try:
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+    except Exception:
+        # Allow app startup/unit tests even when Postgres is offline
+        pass
+    yield
+
+
 app = FastAPI(
     title="Lightweight Community & Voice Hub API",
     version="1.0.0",
     openapi_url="/api/v1/openapi.json",
+    lifespan=lifespan,
 )
 app.add_middleware(
     CORSMiddleware,
