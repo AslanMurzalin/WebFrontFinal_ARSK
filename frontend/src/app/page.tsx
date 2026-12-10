@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Hash, Headphones, LogIn, LogOut, Mic, MicOff, Plus, Send, UserPlus, Wifi, WifiOff } from "lucide-react";
-import { Room, RoomEvent, Track } from "livekit-client";
+import { Hash, Headphones, LogIn, LogOut, Mic, MicOff, Plus, Send, Settings, UserPlus, Wifi, WifiOff } from "lucide-react";
+import { AudioPresets, Room, RoomEvent, Track } from "livekit-client";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 const WS_URL = process.env.NEXT_PUBLIC_WS_URL ?? "ws://localhost:8000/ws";
@@ -31,11 +31,18 @@ export default function HomePage() {
   const [voiceRoom, setVoiceRoom] = useState<string | null>(null);
   const [micMuted, setMicMuted] = useState(false);
   const [voiceError, setVoiceError] = useState<string | null>(null);
+  const [showMicSettings, setShowMicSettings] = useState(false);
+  const [mics, setMics] = useState<MediaDeviceInfo[]>([]);
+  const [selectedMicId, setSelectedMicId] = useState("");
+  const [noiseSuppression, setNoiseSuppression] = useState(true);
+  const [echoCancellation, setEchoCancellation] = useState(true);
+  const [micLevel, setMicLevel] = useState(0);
   const [inviteCode, setInviteCode] = useState<string | null>(null);
 
   const wsRef = useRef<WebSocket | null>(null);
   const roomRef = useRef<Room | null>(null);
   const audioContainerRef = useRef<HTMLDivElement | null>(null);
+  const meterStopRef = useRef<(() => void) | null>(null);
   const activeChannelRef = useRef<string | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   activeChannelRef.current = activeChannelId;
@@ -193,6 +200,39 @@ export default function HomePage() {
     setInviteCode(inv.code);
   }
 
+  async function loadMics() {
+    try {
+      const devices = await Room.getLocalDevices("audioinput");
+      setMics(devices);
+      if (!selectedMicId && devices.length > 0) setSelectedMicId(devices[0].deviceId);
+    } catch {
+      // Ignore if browser blocks device enumeration before mic permission
+    }
+  }
+
+  function startMicMeter(stream: MediaStream) {
+    meterStopRef.current?.();
+    const ctx = new AudioContext();
+    const source = ctx.createMediaStreamSource(stream);
+    const analyser = ctx.createAnalyser();
+    analyser.fftSize = 256;
+    source.connect(analyser);
+    const data = new Uint8Array(analyser.frequencyBinCount);
+    let raf = 0;
+    const tick = () => {
+      analyser.getByteFrequencyData(data);
+      const avg = data.reduce((a, b) => a + b, 0) / data.length;
+      setMicLevel(Math.min(100, Math.round(avg * 1.8)));
+      raf = requestAnimationFrame(tick);
+    };
+    tick();
+    meterStopRef.current = () => {
+      cancelAnimationFrame(raf);
+      ctx.close().catch(() => {});
+      setMicLevel(0);
+    };
+  }
+
   async function joinVoice(channelId: string) {
     setVoiceError(null);
     await leaveVoice();
@@ -201,7 +241,21 @@ export default function HomePage() {
         `/api/v1/channels/${channelId}/voice/token`,
         { method: "POST" }
       );
-      const room = new Room();
+      const room = new Room({
+        adaptiveStream: true,
+        dynacast: true,
+        audioCaptureDefaults: {
+          deviceId: selectedMicId || undefined,
+          noiseSuppression,
+          echoCancellation,
+          autoGainControl: true,
+        },
+        publishDefaults: {
+          audioPreset: AudioPresets.speech,
+          dtx: true,
+          red: true,
+        },
+      });
       room.on(RoomEvent.TrackSubscribed, (track) => {
         if (track.kind === Track.Kind.Audio && audioContainerRef.current) {
           const el = track.attach();
@@ -216,8 +270,18 @@ export default function HomePage() {
       roomRef.current = room;
       setMicMuted(false);
       setVoiceRoom(res.room_name);
+      await loadMics();
+      const micPub = Array.from(room.localParticipant.audioTrackPublications.values())[0];
+      if (micPub?.track?.mediaStream) startMicMeter(micPub.track.mediaStream);
     } catch (err) {
       setVoiceError(err instanceof Error ? err.message : "Voice connection failed");
+    }
+  }
+
+  async function switchMic(deviceId: string) {
+    setSelectedMicId(deviceId);
+    if (roomRef.current) {
+      await roomRef.current.switchActiveDevice("audioinput", deviceId);
     }
   }
 
@@ -230,6 +294,8 @@ export default function HomePage() {
   }
 
   async function leaveVoice() {
+    meterStopRef.current?.();
+    meterStopRef.current = null;
     if (roomRef.current) {
       await roomRef.current.disconnect();
       roomRef.current = null;
@@ -381,6 +447,51 @@ export default function HomePage() {
               {voiceError}
             </div>
           )}
+          {showMicSettings && (
+            <div className="rounded-lg border border-zinc-800 bg-zinc-900 p-2.5 space-y-2 text-xs">
+              <div className="font-medium text-zinc-200">Mic Settings</div>
+              <select
+                value={selectedMicId}
+                onChange={(e) => switchMic(e.target.value)}
+                className="w-full rounded bg-zinc-950 border border-zinc-800 px-2 py-1 text-[11px]"
+              >
+                {mics.length === 0 ? (
+                  <option value="">Default Microphone</option>
+                ) : (
+                  mics.map((m) => (
+                    <option key={m.deviceId} value={m.deviceId}>
+                      {m.label || `Mic ${m.deviceId.slice(0, 6)}`}
+                    </option>
+                  ))
+                )}
+              </select>
+              <label className="flex items-center justify-between text-[11px] text-zinc-300">
+                <span>Noise Suppression</span>
+                <input
+                  type="checkbox"
+                  checked={noiseSuppression}
+                  onChange={(e) => setNoiseSuppression(e.target.checked)}
+                />
+              </label>
+              <label className="flex items-center justify-between text-[11px] text-zinc-300">
+                <span>Echo Cancellation</span>
+                <input
+                  type="checkbox"
+                  checked={echoCancellation}
+                  onChange={(e) => setEchoCancellation(e.target.checked)}
+                />
+              </label>
+              <div className="space-y-1">
+                <div className="text-[10px] text-zinc-400">Input Level</div>
+                <div className="h-1.5 w-full rounded bg-zinc-950 overflow-hidden">
+                  <div
+                    className="h-full bg-emerald-500 transition-all duration-75"
+                    style={{ width: `${micMuted ? 0 : micLevel}%` }}
+                  />
+                </div>
+              </div>
+            </div>
+          )}
           {voiceRoom && (
             <div className="flex items-center justify-between gap-1 text-xs text-emerald-400 bg-emerald-950/40 px-2 py-1 rounded">
               <span className="truncate">Voice: {voiceRoom.slice(0, 12)}...</span>
@@ -401,9 +512,21 @@ export default function HomePage() {
               {wsConnected ? <Wifi className="w-3.5 h-3.5 text-emerald-400" /> : <WifiOff className="w-3.5 h-3.5 text-amber-400" />}
               <span className="font-medium truncate">{user.username}</span>
             </div>
-            <button onClick={logout} title="Logout" className="text-zinc-400 hover:text-red-400">
-              <LogOut className="w-4 h-4" />
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => {
+                  loadMics();
+                  setShowMicSettings((v) => !v);
+                }}
+                title="Mic Settings"
+                className="text-zinc-400 hover:text-zinc-100"
+              >
+                <Settings className="w-4 h-4" />
+              </button>
+              <button onClick={logout} title="Logout" className="text-zinc-400 hover:text-red-400">
+                <LogOut className="w-4 h-4" />
+              </button>
+            </div>
           </div>
         </div>
       </aside>
