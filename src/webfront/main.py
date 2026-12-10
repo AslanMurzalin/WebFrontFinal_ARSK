@@ -5,6 +5,8 @@ from sqlalchemy.ext.asyncio import create_async_engine
 
 from webfront.auth import router as auth_router
 from webfront.config import settings
+from webfront.guilds import router as guilds_router
+from webfront.messages import router as messages_router
 
 app = FastAPI(
     title="Lightweight Community & Voice Hub API",
@@ -12,6 +14,8 @@ app = FastAPI(
     openapi_url="/api/v1/openapi.json",
 )
 app.include_router(auth_router)
+app.include_router(guilds_router)
+app.include_router(messages_router)
 
 
 @app.get("/api/v1/healthz")

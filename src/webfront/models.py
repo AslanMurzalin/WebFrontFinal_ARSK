@@ -53,6 +53,18 @@ class GuildMember(Base):
     joined_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
+class Invite(Base):
+    __tablename__ = "invites"
+
+    code: Mapped[str] = mapped_column(String(16), primary_key=True)
+    guild_id: Mapped[UUID] = mapped_column(ForeignKey("guilds.id", ondelete="CASCADE"), index=True)
+    creator_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    max_uses: Mapped[int | None] = mapped_column(default=None)
+    uses_count: Mapped[int] = mapped_column(default=0)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class Channel(Base):
     __tablename__ = "channels"
 

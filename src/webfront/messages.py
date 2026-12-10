@@ -1,0 +1,119 @@
+from datetime import datetime
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import select, update
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from webfront.auth import get_current_user
+from webfront.db import get_db
+from webfront.guilds import require_guild_member
+from webfront.models import Channel, Message, User
+
+router = APIRouter(prefix="/api/v1/channels", tags=["Messages"])
+
+
+class CreateMessageRequest(BaseModel):
+    client_nonce: UUID
+    content: str = Field(default="", min_length=1, max_length=4000)
+    reply_to_id: UUID | None = None
+
+
+class MessageOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    channel_id: UUID
+    author_id: UUID
+    seq: int
+    client_nonce: UUID
+    content: str
+    reply_to_id: UUID | None
+    created_at: datetime
+
+
+async def _get_member_channel(db: AsyncSession, channel_id: UUID, user_id: UUID) -> Channel:
+    channel = await db.get(Channel, channel_id)
+    if not channel:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Channel not found")
+    await require_guild_member(db, channel.guild_id, user_id)
+    return channel
+
+
+@router.get("/{channel_id}/messages", response_model=list[MessageOut])
+async def list_messages(
+    channel_id: UUID,
+    before_seq: int | None = Query(default=None),
+    after_seq: int | None = Query(default=None),
+    limit: int = Query(default=50, ge=1, le=100),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> list[MessageOut]:
+    await _get_member_channel(db, channel_id, current_user.id)
+
+    stmt = select(Message).where(Message.channel_id == channel_id)
+    if after_seq is not None:
+        stmt = stmt.where(Message.seq > after_seq).order_by(Message.seq.asc()).limit(limit)
+        rows = list(await db.scalars(stmt))
+    else:
+        if before_seq is not None:
+            stmt = stmt.where(Message.seq < before_seq)
+        rows = list(await db.scalars(stmt.order_by(Message.seq.desc()).limit(limit)))
+        rows.reverse()
+
+    return [MessageOut.model_validate(m) for m in rows]
+
+
+@router.post("/{channel_id}/messages", response_model=MessageOut, status_code=status.HTTP_201_CREATED)
+async def create_message(
+    channel_id: UUID,
+    payload: CreateMessageRequest,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> MessageOut:
+    await _get_member_channel(db, channel_id, current_user.id)
+
+    existing = await db.scalar(
+        select(Message).where(
+            Message.channel_id == channel_id,
+            Message.author_id == current_user.id,
+            Message.client_nonce == payload.client_nonce,
+        )
+    )
+    if existing:
+        return MessageOut.model_validate(existing)
+
+    next_seq = await db.scalar(
+        update(Channel)
+        .where(Channel.id == channel_id)
+        .values(next_seq=Channel.next_seq + 1)
+        .returning(Channel.next_seq)
+    )
+    msg = Message(
+        channel_id=channel_id,
+        author_id=current_user.id,
+        seq=next_seq,
+        client_nonce=payload.client_nonce,
+        content=payload.content,
+        reply_to_id=payload.reply_to_id,
+    )
+    db.add(msg)
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        existing = await db.scalar(
+            select(Message).where(
+                Message.channel_id == channel_id,
+                Message.author_id == current_user.id,
+                Message.client_nonce == payload.client_nonce,
+            )
+        )
+        if existing:
+            return MessageOut.model_validate(existing)
+        raise
+
+    await db.refresh(msg)
+    return MessageOut.model_validate(msg)
