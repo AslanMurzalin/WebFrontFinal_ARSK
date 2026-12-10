@@ -9,8 +9,15 @@ class Settings(BaseSettings):
     redis_url: str = "redis://localhost:6379/0"
     jwt_secret: str = "dev-secret-change-me"
     voice_provider: str = "mock"
+    livekit_url: str = "wss://livekit.example.kz"
+    livekit_api_key: str = "devkey"
+    livekit_api_secret: str = "devsecret-at-least-32-bytes-long-key"
     storage_provider: str = "mock"
+    s3_bucket: str = "webfront-media"
+    s3_endpoint_url: str = "https://r2.example.kz"
     telegram_provider: str = "mock"
+    telegram_bot_username: str = "webfront_dev_bot"
+    telegram_webhook_secret: str = "dev-telegram-webhook-secret"
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 

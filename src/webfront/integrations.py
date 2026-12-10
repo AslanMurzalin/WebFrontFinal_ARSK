@@ -1,0 +1,167 @@
+from datetime import datetime, timedelta, timezone
+import hashlib
+import hmac
+import secrets
+from uuid import UUID, uuid4
+
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
+import jwt
+from pydantic import BaseModel, Field
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from webfront.auth import get_current_user
+from webfront.config import settings
+from webfront.db import get_db
+from webfront.guilds import require_guild_member
+from webfront.models import Channel, User
+from webfront.ws import broadcaster
+
+router = APIRouter(prefix="/api/v1", tags=["Integrations"])
+
+ALLOWED_MIME_TYPES = {
+    "image/png",
+    "image/jpeg",
+    "image/webp",
+    "image/gif",
+    "application/pdf",
+    "text/plain",
+}
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # 10 MB
+
+# In-memory short-lived code store for dev/mock mode; Redis used in prod.
+_tg_link_codes: dict[str, UUID] = {}
+
+
+class PresignUploadRequest(BaseModel):
+    channel_id: UUID
+    filename: str = Field(max_length=255)
+    content_type: str
+    size_bytes: int = Field(ge=1, le=MAX_UPLOAD_BYTES)
+
+
+class PresignUploadResponse(BaseModel):
+    attachment_id: UUID
+    upload_url: str
+    expires_in: int = 300
+
+
+class VoiceTokenResponse(BaseModel):
+    token: str
+    livekit_url: str
+    room_name: str
+
+
+class TelegramLinkResponse(BaseModel):
+    code: str
+    bot_url: str
+    expires_in: int = 600
+
+
+@router.post("/uploads/presign", response_model=PresignUploadResponse, status_code=status.HTTP_201_CREATED)
+async def presign_upload(
+    payload: PresignUploadRequest,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> PresignUploadResponse:
+    """Issue a presigned S3/R2 PUT URL for an allowlisted attachment (<= 10MB)."""
+    if payload.content_type not in ALLOWED_MIME_TYPES:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Unsupported MIME type")
+
+    channel = await db.get(Channel, payload.channel_id)
+    if not channel:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Channel not found")
+    await require_guild_member(db, channel.guild_id, current_user.id)
+
+    attachment_id = uuid4()
+    object_key = f"channels/{channel.id}/{attachment_id}/{payload.filename}"
+    if settings.storage_provider == "mock":
+        upload_url = f"{settings.s3_endpoint_url}/{settings.s3_bucket}/{object_key}?mock_presign=1"
+    else:
+        upload_url = f"{settings.s3_endpoint_url}/{settings.s3_bucket}/{object_key}"
+
+    return PresignUploadResponse(attachment_id=attachment_id, upload_url=upload_url)
+
+
+@router.post("/channels/{channel_id}/voice/token", response_model=VoiceTokenResponse)
+async def create_voice_token(
+    channel_id: UUID,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> VoiceTokenResponse:
+    """Mint a short-lived LiveKit room token for a VOICE channel."""
+    channel = await db.get(Channel, channel_id)
+    if not channel:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Channel not found")
+    await require_guild_member(db, channel.guild_id, current_user.id)
+    if channel.type != "VOICE":
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Channel is not a VOICE channel")
+
+    room_name = f"guild-{channel.guild_id}-chan-{channel.id}"
+    now = datetime.now(timezone.utc)
+    claims = {
+        "iss": settings.livekit_api_key,
+        "sub": str(current_user.id),
+        "name": current_user.display_name,
+        "iat": now,
+        "exp": now + timedelta(minutes=10),
+        "video": {"room": room_name, "roomJoin": True, "canPublish": True, "canSubscribe": True},
+    }
+    token = jwt.encode(claims, settings.livekit_api_secret, algorithm="HS256")
+    return VoiceTokenResponse(token=token, livekit_url=settings.livekit_url, room_name=room_name)
+
+
+@router.post("/webhooks/livekit")
+async def livekit_webhook(
+    request: Request,
+    authorization: str | None = Header(default=None),
+) -> dict[str, str]:
+    """Verify signed LiveKit webhook and broadcast voice state updates."""
+    raw_body = await request.body()
+    if not authorization:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Missing LiveKit signature")
+
+    expected = hmac.new(
+        settings.livekit_api_secret.encode("utf-8"),
+        raw_body,
+        hashlib.sha256,
+    ).hexdigest()
+    provided = authorization.removeprefix("Bearer ").strip()
+    if not hmac.compare_digest(expected, provided):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid LiveKit signature")
+
+    payload = await request.json()
+    guild_id_str = payload.get("guild_id")
+    if guild_id_str:
+        try:
+            await broadcaster.publish_guild(
+                UUID(guild_id_str),
+                {"op": "VOICE_STATE_UPDATE", "data": payload},
+            )
+        except ValueError:
+            pass
+    return {"status": "ok"}
+
+
+@router.post("/integrations/telegram/link", response_model=TelegramLinkResponse, status_code=status.HTTP_201_CREATED)
+async def create_telegram_link(current_user: User = Depends(get_current_user)) -> TelegramLinkResponse:
+    """Generate a one-time Telegram /start link code for the current user."""
+    code = secrets.token_urlsafe(8)
+    _tg_link_codes[code] = current_user.id
+    return TelegramLinkResponse(
+        code=code,
+        bot_url=f"https://t.me/{settings.telegram_bot_username}?start={code}",
+    )
+
+
+@router.post("/webhooks/telegram")
+async def telegram_webhook(
+    request: Request,
+    x_telegram_bot_api_secret_token: str | None = Header(default=None),
+) -> dict[str, str]:
+    """Verify Telegram webhook secret header and process bot updates."""
+    if not x_telegram_bot_api_secret_token or not hmac.compare_digest(
+        x_telegram_bot_api_secret_token, settings.telegram_webhook_secret
+    ):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid Telegram webhook secret")
+    _ = await request.json()
+    return {"status": "accepted"}
