@@ -3,6 +3,7 @@ from redis.asyncio import from_url as redis_from_url
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
+from webfront.auth import router as auth_router
 from webfront.config import settings
 
 app = FastAPI(
@@ -10,6 +11,7 @@ app = FastAPI(
     version="1.0.0",
     openapi_url="/api/v1/openapi.json",
 )
+app.include_router(auth_router)
 
 
 @app.get("/api/v1/healthz")
