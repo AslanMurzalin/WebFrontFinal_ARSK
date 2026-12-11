@@ -5,8 +5,12 @@ from fastapi.testclient import TestClient
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
+from fastapi import FastAPI, HTTPException
+from starlette.requests import Request
+
 from webfront.db import Base, get_db
 from webfront.main import app
+from webfront.rate_limit import auth_rate_limit
 
 
 @pytest.fixture()
@@ -45,8 +49,11 @@ def test_register_login_me_refresh_and_logout(client: TestClient) -> None:
     assert reg.status_code == 201
     data = reg.json()
     assert data["user"]["username"] == "aslan_dev"
+    assert "refresh_token" not in data
+    refresh_cookie = client.cookies.get("qazcord_refresh")
+    assert refresh_cookie
+    assert "httponly" in reg.headers["set-cookie"].lower()
     access = data["access_token"]
-    refresh = data["refresh_token"]
 
     # Duplicate email/username returns 409
     dup = client.post(
@@ -66,20 +73,59 @@ def test_register_login_me_refresh_and_logout(client: TestClient) -> None:
     assert me.json()["username"] == "aslan_dev"
 
     # Refresh rotates token; old refresh token becomes invalid
-    ref = client.post("/api/v1/auth/refresh", json={"refresh_token": refresh})
+    ref = client.post("/api/v1/auth/refresh")
     assert ref.status_code == 200
-    new_refresh = ref.json()["refresh_token"]
-    assert new_refresh != refresh
+    assert "refresh_token" not in ref.json()
+    new_refresh = client.cookies.get("qazcord_refresh")
+    assert new_refresh and new_refresh != refresh_cookie
 
-    reused = client.post("/api/v1/auth/refresh", json={"refresh_token": refresh})
+    client.cookies.set("qazcord_refresh", refresh_cookie, path="/api/v1/auth")
+    reused = client.post("/api/v1/auth/refresh")
     assert reused.status_code == 401
+    client.cookies.set("qazcord_refresh", new_refresh, path="/api/v1/auth")
 
     # Logout revokes new refresh token
     out = client.post(
         "/api/v1/auth/logout",
-        json={"refresh_token": new_refresh},
         headers={"Authorization": f"Bearer {ref.json()['access_token']}"},
     )
     assert out.status_code == 204
-    after_logout = client.post("/api/v1/auth/refresh", json={"refresh_token": new_refresh})
+    after_logout = client.post("/api/v1/auth/refresh")
     assert after_logout.status_code == 401
+
+
+def test_auth_rate_limit_uses_shared_atomic_counter() -> None:
+    class FakeRedis:
+        count = 0
+
+        async def eval(self, _script: str, _keys: int, _key: str, _window: int) -> int:
+            self.count += 1
+            return self.count
+
+    test_app = FastAPI()
+    test_app.state.rate_limit_redis = FakeRedis()
+    request = Request(
+        {
+            "type": "http",
+            "method": "POST",
+            "path": "/",
+            "headers": [],
+            "client": ("127.0.0.1", 1234),
+            "server": ("test", 80),
+            "scheme": "http",
+            "query_string": b"",
+            "root_path": "",
+            "http_version": "1.1",
+            "app": test_app,
+        }
+    )
+    check = auth_rate_limit("login", 2)
+
+    async def exercise() -> None:
+        await check(request)
+        await check(request)
+        with pytest.raises(HTTPException) as raised:
+            await check(request)
+        assert raised.value.status_code == 429
+
+    asyncio.run(exercise())

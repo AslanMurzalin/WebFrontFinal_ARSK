@@ -1,13 +1,15 @@
 from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Response, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response, status
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
-from sqlalchemy import or_, select
+from sqlalchemy import or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from webfront.config import settings
 from webfront.db import get_db
 from webfront.models import RefreshToken, User
+from webfront.rate_limit import auth_rate_limit
 from webfront.security import (
     ACCESS_TOKEN_TTL_SECONDS,
     REFRESH_TOKEN_TTL_DAYS,
@@ -41,10 +43,6 @@ class LoginRequest(BaseModel):
     password: str
 
 
-class RefreshRequest(BaseModel):
-    refresh_token: str | None = None
-
-
 class UserOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -57,7 +55,6 @@ class UserOut(BaseModel):
 
 class AuthResponse(BaseModel):
     access_token: str
-    refresh_token: str | None = None
     token_type: str = "bearer"
     expires_in: int = ACCESS_TOKEN_TTL_SECONDS
     user: UserOut
@@ -79,7 +76,19 @@ async def get_current_user(
     return user
 
 
-async def _issue_tokens(db: AsyncSession, user: User) -> AuthResponse:
+def _set_refresh_cookie(response: Response, token: str) -> None:
+    response.set_cookie(
+        "qazcord_refresh",
+        token,
+        httponly=True,
+        secure=settings.app_env == "prod",
+        samesite="lax",
+        max_age=REFRESH_TOKEN_TTL_DAYS * 86400,
+        path="/api/v1/auth",
+    )
+
+
+async def _issue_tokens(db: AsyncSession, user: User, response: Response) -> AuthResponse:
     raw_refresh, token_hash = generate_refresh_token()
     db.add(
         RefreshToken(
@@ -89,15 +98,20 @@ async def _issue_tokens(db: AsyncSession, user: User) -> AuthResponse:
         )
     )
     await db.commit()
+    _set_refresh_cookie(response, raw_refresh)
     return AuthResponse(
         access_token=create_access_token(user.id),
-        refresh_token=raw_refresh,
         user=UserOut.model_validate(user),
     )
 
 
 @router.post("/register", response_model=AuthResponse, status_code=status.HTTP_201_CREATED)
-async def register(payload: RegisterRequest, db: AsyncSession = Depends(get_db)) -> AuthResponse:
+async def register(
+    payload: RegisterRequest,
+    response: Response,
+    db: AsyncSession = Depends(get_db),
+    _limit: None = Depends(auth_rate_limit("register", 3)),
+) -> AuthResponse:
     existing = await db.scalar(
         select(User).where(or_(User.email == payload.email.lower(), User.username == payload.username))
     )
@@ -112,43 +126,59 @@ async def register(payload: RegisterRequest, db: AsyncSession = Depends(get_db))
     )
     db.add(user)
     await db.flush()
-    return await _issue_tokens(db, user)
+    return await _issue_tokens(db, user, response)
 
 
 @router.post("/login", response_model=AuthResponse)
-async def login(payload: LoginRequest, db: AsyncSession = Depends(get_db)) -> AuthResponse:
+async def login(
+    payload: LoginRequest,
+    response: Response,
+    db: AsyncSession = Depends(get_db),
+    _limit: None = Depends(auth_rate_limit("login", 5)),
+) -> AuthResponse:
     user = await db.scalar(select(User).where(User.email == payload.email.lower()))
     if not user or not verify_password(payload.password, user.password_hash):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials")
-    return await _issue_tokens(db, user)
+    return await _issue_tokens(db, user, response)
 
 
 @router.post("/refresh", response_model=AuthResponse)
-async def refresh(payload: RefreshRequest, db: AsyncSession = Depends(get_db)) -> AuthResponse:
-    if not payload.refresh_token:
+async def refresh(
+    request: Request,
+    response: Response,
+    db: AsyncSession = Depends(get_db),
+    _limit: None = Depends(auth_rate_limit("refresh", 10)),
+) -> AuthResponse:
+    raw_token = request.cookies.get("qazcord_refresh")
+    if not raw_token:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Missing refresh token")
-    token_hash = hash_refresh_token(payload.refresh_token)
-    record = await db.scalar(select(RefreshToken).where(RefreshToken.token_hash == token_hash))
+    token_hash = hash_refresh_token(raw_token)
     now = datetime.now(timezone.utc)
-    expires_at = record.expires_at.replace(tzinfo=timezone.utc) if record and record.expires_at.tzinfo is None else (record.expires_at if record else None)
-    if not record or record.revoked_at is not None or (expires_at and expires_at <= now):
+    claimed_user_id = await db.scalar(
+        update(RefreshToken).where(
+            RefreshToken.token_hash == token_hash,
+            RefreshToken.revoked_at.is_(None),
+            RefreshToken.expires_at > now,
+        ).values(revoked_at=now).returning(RefreshToken.user_id)
+    )
+    if not claimed_user_id:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired refresh token")
-
-    record.revoked_at = now
-    user = await db.get(User, record.user_id)
+    user = await db.get(User, claimed_user_id)
     if not user:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found")
-    return await _issue_tokens(db, user)
+    return await _issue_tokens(db, user, response)
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
 async def logout(
-    payload: RefreshRequest | None = None,
+    request: Request,
+    response: Response,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> Response:
-    if payload and payload.refresh_token:
-        token_hash = hash_refresh_token(payload.refresh_token)
+    raw_token = request.cookies.get("qazcord_refresh")
+    if raw_token:
+        token_hash = hash_refresh_token(raw_token)
         record = await db.scalar(
             select(RefreshToken).where(
                 RefreshToken.token_hash == token_hash,
@@ -158,7 +188,15 @@ async def logout(
         if record and record.revoked_at is None:
             record.revoked_at = datetime.now(timezone.utc)
             await db.commit()
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
+    response.delete_cookie(
+        "qazcord_refresh",
+        path="/api/v1/auth",
+        httponly=True,
+        secure=settings.app_env == "prod",
+        samesite="lax",
+    )
+    response.status_code = status.HTTP_204_NO_CONTENT
+    return response
 
 
 @router.get("/me", response_model=UserOut)

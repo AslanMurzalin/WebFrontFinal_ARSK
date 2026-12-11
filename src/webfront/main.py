@@ -22,6 +22,7 @@ from webfront.ws import broadcaster, router as ws_router
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     """Ensure DB tables and S3 bucket exist on startup in dev/local environments."""
     await broadcaster.start()
+    _app.state.rate_limit_redis = broadcaster.redis_client
     try:
         try:
             async with engine.begin() as conn:
@@ -38,6 +39,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
             pass
         yield
     finally:
+        _app.state.rate_limit_redis = None
         await broadcaster.stop()
 
 
