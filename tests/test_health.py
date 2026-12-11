@@ -25,3 +25,13 @@ def test_metrics_and_cors_localhost_3001() -> None:
     )
     assert cors.status_code == 200
     assert cors.headers["access-control-allow-origin"] == "http://localhost:3001"
+
+    lan_cors = client.options(
+        "/api/v1/auth/login",
+        headers={
+            "Origin": "http://192.168.10.7:3000",
+            "Access-Control-Request-Method": "POST",
+        },
+    )
+    assert lan_cors.status_code == 200
+    assert lan_cors.headers["access-control-allow-origin"] == "http://192.168.10.7:3000"

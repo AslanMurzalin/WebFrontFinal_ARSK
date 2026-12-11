@@ -4,8 +4,24 @@ import { useEffect, useRef, useState } from "react";
 import { Hash, LogIn, LogOut, Maximize2, Menu, Mic, MicOff, Monitor, MonitorOff, Paperclip, PhoneOff, Plus, Send, Settings, UserPlus, Volume2, Wifi, WifiOff, X } from "lucide-react";
 import { AudioPresets, Room, RoomEvent, Track, VideoPresets } from "livekit-client";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
-const WS_URL = process.env.NEXT_PUBLIC_WS_URL ?? "ws://localhost:8000/ws";
+function getApiUrl() {
+  if (process.env.NEXT_PUBLIC_API_URL) return process.env.NEXT_PUBLIC_API_URL;
+  if (typeof window !== "undefined") return `http://${window.location.hostname}:8000`;
+  return "http://localhost:8000";
+}
+
+function getWsUrl() {
+  if (process.env.NEXT_PUBLIC_WS_URL) return process.env.NEXT_PUBLIC_WS_URL;
+  if (typeof window !== "undefined") return `ws://${window.location.hostname}:8000/ws`;
+  return "ws://localhost:8000/ws";
+}
+
+function resolveLivekitUrl(url: string) {
+  if (typeof window !== "undefined" && url.includes("://localhost")) {
+    return url.replace("://localhost", `://${window.location.hostname}`);
+  }
+  return url;
+}
 
 type User = { id: string; username: string; display_name: string };
 type Guild = { id: string; name: string; owner_id: string };
@@ -104,7 +120,7 @@ export default function HomePage() {
     const refreshToken = localStorage.getItem("qazcord_refresh");
     if (!refreshToken) return null;
     try {
-      const res = await fetch(`${API_URL}/api/v1/auth/refresh`, {
+      const res = await fetch(`${getApiUrl()}/api/v1/auth/refresh`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ refresh_token: refreshToken }),
@@ -123,7 +139,7 @@ export default function HomePage() {
   }
 
   async function apiFetch<T>(path: string, init?: RequestInit, authToken = token, retry = true): Promise<T> {
-    const res = await fetch(`${API_URL}${path}`, {
+    const res = await fetch(`${getApiUrl()}${path}`, {
       ...init,
       headers: {
         "Content-Type": "application/json",
@@ -182,7 +198,7 @@ export default function HomePage() {
       })
       .catch(() => {});
 
-    const ws = new WebSocket(WS_URL);
+    const ws = new WebSocket(getWsUrl());
     wsRef.current = ws;
     ws.onopen = () => ws.send(JSON.stringify({ op: "AUTH", token }));
     ws.onmessage = (ev) => {
@@ -252,6 +268,10 @@ export default function HomePage() {
   }
 
   function logout() {
+    void leaveVoice();
+    wsRef.current?.close();
+    wsRef.current = null;
+    setWsConnected(false);
     localStorage.removeItem("qazcord_token");
     localStorage.removeItem("qazcord_refresh");
     localStorage.removeItem("qazcord_user");
@@ -347,7 +367,7 @@ export default function HomePage() {
       room.on(RoomEvent.LocalTrackUnpublished, (pub) => {
         if (pub.source === Track.Source.ScreenShare) setScreenSharing(false);
       });
-      await room.connect(res.livekit_url, res.token);
+      await room.connect(resolveLivekitUrl(res.livekit_url), res.token);
       await room.localParticipant.setMicrophoneEnabled(true);
       roomRef.current = room;
       setMicMuted(false);
