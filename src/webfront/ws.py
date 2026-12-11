@@ -1,25 +1,106 @@
+import asyncio
 from collections import defaultdict
+from contextlib import suppress
 from datetime import datetime, timezone
+import json
+import logging
+import random
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+from redis.asyncio import from_url as redis_from_url
+from redis.exceptions import RedisError
 from sqlalchemy import select
 
+from webfront.config import settings
 from webfront.db import SessionLocal
 from webfront.models import GuildMember
 from webfront.security import decode_access_token
 
 router = APIRouter(tags=["WebSocket"])
+logger = logging.getLogger(__name__)
 
 
 class EventBroadcaster:
-    """In-process guild event broadcaster with dynamic user-to-guild subscriptions."""
+    """Fan out guild events through Redis to local authenticated WebSocket connections."""
 
     def __init__(self) -> None:
         self._guild_sockets: dict[UUID, set[WebSocket]] = defaultdict(set)
         self._user_sockets: dict[UUID, set[WebSocket]] = defaultdict(set)
         self._socket_guilds: dict[WebSocket, set[UUID]] = defaultdict(set)
+        self._redis: Any | None = None
+        self._listener_task: asyncio.Task[None] | None = None
+        self._instance_id = str(uuid4())
+
+    async def start(self, redis_client: Any | None = None) -> None:
+        """Start one Redis pattern subscriber for this application process."""
+        if self._listener_task and not self._listener_task.done():
+            return
+        self._redis = redis_client if redis_client is not None else redis_from_url(
+            settings.redis_url,
+            decode_responses=True,
+            socket_connect_timeout=1,
+            socket_timeout=5,
+        )
+        self._listener_task = asyncio.create_task(self._listen_for_events())
+
+    async def stop(self) -> None:
+        task, self._listener_task = self._listener_task, None
+        if task:
+            task.cancel()
+            with suppress(asyncio.CancelledError):
+                await task
+        redis_client, self._redis = self._redis, None
+        if redis_client:
+            with suppress(RedisError, TimeoutError, OSError):
+                await redis_client.aclose()
+
+    async def _listen_for_events(self) -> None:
+        delay = 0.5
+        needs_resync = False
+        while self._redis:
+            pubsub = self._redis.pubsub()
+            try:
+                await pubsub.psubscribe("guild:*:events", "user:*:membership_events")
+                if needs_resync:
+                    await self._broadcast_all({"op": "RESYNC_REQUIRED"})
+                    needs_resync = False
+                delay = 0.5
+                async for message in pubsub.listen():
+                    if message.get("type") != "pmessage":
+                        continue
+                    raw_data = message.get("data")
+                    if isinstance(raw_data, bytes):
+                        raw_data = raw_data.decode("utf-8")
+                    try:
+                        envelope = json.loads(raw_data)
+                        if not isinstance(envelope, dict):
+                            continue
+                        await self._handle_envelope(envelope)
+                    except (TypeError, ValueError, KeyError):
+                        logger.warning("Ignoring malformed Redis realtime event")
+                needs_resync = True
+            except asyncio.CancelledError:
+                raise
+            except (RedisError, TimeoutError, OSError):
+                needs_resync = True
+                logger.warning("Redis realtime subscription disconnected; retrying")
+            finally:
+                with suppress(RedisError, TimeoutError, OSError):
+                    await pubsub.aclose()
+
+            await asyncio.sleep(delay + random.uniform(0, delay * 0.2))
+            delay = min(delay * 2, 10)
+
+    async def _handle_envelope(self, envelope: dict[str, Any]) -> None:
+        if envelope.get("origin") == self._instance_id:
+            return
+        kind = envelope.get("kind")
+        if kind == "guild":
+            await self._deliver_guild(UUID(envelope["guild_id"]), envelope["event"])
+        elif kind == "membership":
+            self._subscribe_local_user_to_guild(UUID(envelope["user_id"]), UUID(envelope["guild_id"]))
 
     def connect_user(self, user_id: UUID, guild_ids: list[UUID], ws: WebSocket) -> None:
         self._user_sockets[user_id].add(ws)
@@ -27,18 +108,25 @@ class EventBroadcaster:
             self._guild_sockets[gid].add(ws)
             self._socket_guilds[ws].add(gid)
 
-    def subscribe_user_to_guild(self, user_id: UUID, guild_id: UUID) -> None:
-        """Subscribe all active sockets of user_id to a newly created or joined guild."""
+    def _subscribe_local_user_to_guild(self, user_id: UUID, guild_id: UUID) -> None:
         for ws in list(self._user_sockets.get(user_id, ())):
             self._guild_sockets[guild_id].add(ws)
             self._socket_guilds[ws].add(guild_id)
+
+    async def subscribe_user_to_guild(self, user_id: UUID, guild_id: UUID) -> None:
+        """Update local sockets and synchronize membership across application processes."""
+        self._subscribe_local_user_to_guild(user_id, guild_id)
+        await self._publish(
+            f"user:{user_id}:membership_events",
+            {"kind": "membership", "user_id": str(user_id), "guild_id": str(guild_id)},
+        )
 
     def disconnect_user(self, user_id: UUID, ws: WebSocket) -> None:
         self._user_sockets[user_id].discard(ws)
         for gid in self._socket_guilds.pop(ws, ()):
             self._guild_sockets[gid].discard(ws)
 
-    async def publish_guild(self, guild_id: UUID, event: dict[str, Any]) -> None:
+    async def _deliver_guild(self, guild_id: UUID, event: dict[str, Any]) -> None:
         dead: list[WebSocket] = []
         for ws in list(self._guild_sockets.get(guild_id, ())):
             try:
@@ -48,6 +136,36 @@ class EventBroadcaster:
         for ws in dead:
             for gid in self._socket_guilds.pop(ws, ()):
                 self._guild_sockets[gid].discard(ws)
+
+    async def _broadcast_all(self, event: dict[str, Any]) -> None:
+        sockets = {ws for user_sockets in self._user_sockets.values() for ws in user_sockets}
+        for ws in sockets:
+            try:
+                await ws.send_json(event)
+            except Exception:
+                logger.warning("Could not send realtime control event to a WebSocket")
+
+    async def _publish(self, channel: str, envelope: dict[str, Any]) -> None:
+        if not self._redis:
+            return
+        try:
+            await asyncio.wait_for(
+                self._redis.publish(
+                    channel,
+                    json.dumps({**envelope, "origin": self._instance_id}, separators=(",", ":")),
+                ),
+                timeout=1.5,
+            )
+        except (RedisError, TimeoutError, OSError):
+            logger.warning("Could not publish realtime event to Redis; local delivery remains active")
+
+    async def publish_guild(self, guild_id: UUID, event: dict[str, Any]) -> None:
+        """Deliver locally, then fan out the event to WebSocket processes through Redis."""
+        await self._deliver_guild(guild_id, event)
+        await self._publish(
+            f"guild:{guild_id}:events",
+            {"kind": "guild", "guild_id": str(guild_id), "event": event},
+        )
 
 
 broadcaster = EventBroadcaster()

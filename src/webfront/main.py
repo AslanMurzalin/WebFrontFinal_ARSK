@@ -15,26 +15,30 @@ from webfront.guilds import router as guilds_router
 from webfront.integrations import router as integrations_router
 from webfront.messages import router as messages_router
 from webfront.storage import ensure_bucket_ready
-from webfront.ws import router as ws_router
+from webfront.ws import broadcaster, router as ws_router
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     """Ensure DB tables and S3 bucket exist on startup in dev/local environments."""
+    await broadcaster.start()
     try:
-        async with engine.begin() as conn:
-            await conn.run_sync(Base.metadata.create_all)
-            if conn.dialect.name == "postgresql":
-                await conn.execute(
-                    text("ALTER TABLE guilds ADD COLUMN IF NOT EXISTS voice_node_url TEXT")
-                )
-    except Exception:
-        pass
-    try:
-        ensure_bucket_ready()
-    except Exception:
-        pass
-    yield
+        try:
+            async with engine.begin() as conn:
+                await conn.run_sync(Base.metadata.create_all)
+                if conn.dialect.name == "postgresql":
+                    await conn.execute(
+                        text("ALTER TABLE guilds ADD COLUMN IF NOT EXISTS voice_node_url TEXT")
+                    )
+        except Exception:
+            pass
+        try:
+            ensure_bucket_ready()
+        except Exception:
+            pass
+        yield
+    finally:
+        await broadcaster.stop()
 
 
 app = FastAPI(

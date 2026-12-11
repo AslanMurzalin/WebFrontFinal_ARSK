@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "next lint",
+    "test:realtime": "node --test tests/realtime.test.mjs"
   },
   "dependencies": {
     "livekit-client": "^2.26.3",
