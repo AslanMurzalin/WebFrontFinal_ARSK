@@ -99,6 +99,9 @@ export default function HomePage() {
   const sequenceTrackersRef = useRef(new Map<string, SequenceTracker>());
   const syncTasksRef = useRef(new Map<string, Promise<void>>());
   const syncAgainRef = useRef(new Set<string>());
+  const syncChannelMessagesRef = useRef<
+    ((channelId: string, resetCursor?: boolean, rerunIfBusy?: boolean) => Promise<void>) | null
+  >(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   activeChannelRef.current = activeChannelId;
 
@@ -240,6 +243,7 @@ export default function HomePage() {
     syncTasksRef.current.set(channelId, task);
     return task;
   }
+  syncChannelMessagesRef.current = syncChannelMessages;
 
   async function handleAuth(e: React.FormEvent) {
     e.preventDefault();
@@ -284,12 +288,12 @@ export default function HomePage() {
       },
       onReady: () => {
         const channelId = activeChannelRef.current;
-        if (channelId) void syncChannelMessages(channelId, false, true);
+        if (channelId) void syncChannelMessagesRef.current?.(channelId, false, true);
       },
       onFrame: (frame: { op?: string; channel_id?: string; data?: Message }) => {
         if (frame.op === "RESYNC_REQUIRED") {
           const channelId = activeChannelRef.current;
-          if (channelId) void syncChannelMessages(channelId, false, true);
+          if (channelId) void syncChannelMessagesRef.current?.(channelId, false, true);
         }
         if (frame.op === "MESSAGE_CREATE" && frame.channel_id && frame.data) {
           const channelId = frame.channel_id;
@@ -297,7 +301,7 @@ export default function HomePage() {
           mergeChannelMessages(channelId, [frame.data]);
           const result = getSequenceTracker(channelId).observe(frame.data);
           if (result === "gap" || result === "uninitialized") {
-            void syncChannelMessages(channelId, false, true);
+            void syncChannelMessagesRef.current?.(channelId, false, true);
           }
         }
       },
@@ -320,7 +324,7 @@ export default function HomePage() {
 
   useEffect(() => {
     if (!token || !activeChannelId) return;
-    void syncChannelMessages(activeChannelId, true);
+    void syncChannelMessagesRef.current?.(activeChannelId, true);
   }, [token, activeChannelId]);
 
   async function createGuild() {
