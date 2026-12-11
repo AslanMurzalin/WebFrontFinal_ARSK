@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Hash, LogIn, LogOut, Maximize2, Menu, Mic, MicOff, Monitor, MonitorOff, Paperclip, PhoneOff, Plus, Send, Settings, UserPlus, Volume2, Wifi, WifiOff, X } from "lucide-react";
 import { AudioPresets, Room, RoomEvent, Track, VideoPresets } from "livekit-client";
 import { SequenceTracker, startRealtimeSocket } from "./realtime.mjs";
+import type { components } from "../api/openapi";
 
 function getApiUrl() {
   if (process.env.NEXT_PUBLIC_API_URL) return process.env.NEXT_PUBLIC_API_URL;
@@ -24,7 +25,8 @@ function resolveLivekitUrl(url: string) {
   return url;
 }
 
-type User = { id: string; username: string; display_name: string };
+type User = components["schemas"]["User"];
+type AuthResponse = components["schemas"]["AuthResponse"];
 type Guild = { id: string; name: string; owner_id: string };
 type Channel = { id: string; guild_id: string; name: string; type: "TEXT" | "VOICE"; next_seq: number };
 type Attachment = { id: string; filename: string; content_type: string; size_bytes: number; url: string };
@@ -124,20 +126,17 @@ export default function HomePage() {
   }, [messages]);
 
   async function refreshSession(): Promise<string | null> {
-    const refreshToken = localStorage.getItem("qazcord_refresh");
-    if (!refreshToken) return null;
     try {
       const res = await fetch(`${getApiUrl()}/api/v1/auth/refresh`, {
         method: "POST",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ refresh_token: refreshToken }),
       });
       if (!res.ok) return null;
-      const data: { access_token: string; refresh_token?: string; user: User } = await res.json();
+      const data: AuthResponse = await res.json();
       setToken(data.access_token);
       setUser(data.user);
       localStorage.setItem("qazcord_token", data.access_token);
-      if (data.refresh_token) localStorage.setItem("qazcord_refresh", data.refresh_token);
       localStorage.setItem("qazcord_user", JSON.stringify(data.user));
       return data.access_token;
     } catch {
@@ -148,6 +147,7 @@ export default function HomePage() {
   async function apiFetch<T>(path: string, init?: RequestInit, authToken = token, retry = true): Promise<T> {
     const res = await fetch(`${getApiUrl()}${path}`, {
       ...init,
+      credentials: "include",
       headers: {
         "Content-Type": "application/json",
         ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
@@ -254,14 +254,13 @@ export default function HomePage() {
         authMode === "register"
           ? { email, username, display_name: username, password }
           : { email, password };
-      const data = await apiFetch<{ access_token: string; refresh_token?: string; user: User }>(endpoint, {
+      const data = await apiFetch<AuthResponse>(endpoint, {
         method: "POST",
         body: JSON.stringify(body),
       });
       setToken(data.access_token);
       setUser(data.user);
       localStorage.setItem("qazcord_token", data.access_token);
-      if (data.refresh_token) localStorage.setItem("qazcord_refresh", data.refresh_token);
       localStorage.setItem("qazcord_user", JSON.stringify(data.user));
     } catch (err) {
       setAuthError(err instanceof Error ? err.message : "Auth failed");
@@ -366,11 +365,17 @@ export default function HomePage() {
 
   function logout() {
     void leaveVoice();
+    if (token) {
+      void fetch(`${getApiUrl()}/api/v1/auth/logout`, {
+        method: "POST",
+        credentials: "include",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+    }
     wsRef.current?.close();
     wsRef.current = null;
     setWsConnected(false);
     localStorage.removeItem("qazcord_token");
-    localStorage.removeItem("qazcord_refresh");
     localStorage.removeItem("qazcord_user");
     setToken(null);
     setUser(null);

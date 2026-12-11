@@ -66,6 +66,10 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AuthResponse"
+          headers:
+            Set-Cookie:
+              description: HttpOnly refresh token cookie
+              schema: { type: string }
         "409":
           $ref: "#/components/responses/Conflict"
 
@@ -86,6 +90,10 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AuthResponse"
+          headers:
+            Set-Cookie:
+              description: HttpOnly refresh token cookie
+              schema: { type: string }
         "401":
           $ref: "#/components/responses/Unauthorized"
 
@@ -93,12 +101,7 @@ paths:
     post:
       tags: [Auth]
       summary: Rotate refresh token and issue new access JWT
-      requestBody:
-        required: false
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/RefreshRequest"
+      security: [{ refreshCookie: [] }]
       responses:
         "200":
           description: Token rotated
@@ -106,6 +109,10 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AuthResponse"
+          headers:
+            Set-Cookie:
+              description: Rotated HttpOnly refresh token cookie
+              schema: { type: string }
         "401":
           $ref: "#/components/responses/Unauthorized"
 
@@ -165,16 +172,22 @@ paths:
               schema:
                 $ref: "#/components/schemas/Guild"
 
-  /guilds/{guild_id}:
-    get:
+  /guilds/{guild_id}/voice-node:
+    patch:
       tags: [Guilds]
-      summary: Get guild details
+      summary: Set the optional custom voice node URL (owner only)
       security: [{ bearerAuth: [] }]
       parameters:
         - $ref: "#/components/parameters/GuildId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateVoiceNodeRequest"
       responses:
         "200":
-          description: Guild details
+          description: Voice node updated
           content:
             application/json:
               schema:
@@ -183,23 +196,6 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
-
-  /guilds/{guild_id}/members:
-    get:
-      tags: [Guilds]
-      summary: List guild members and roles
-      security: [{ bearerAuth: [] }]
-      parameters:
-        - $ref: "#/components/parameters/GuildId"
-      responses:
-        "200":
-          description: Member list
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/GuildMember"
 
   /guilds/{guild_id}/invites:
     post:
@@ -347,39 +343,6 @@ paths:
         "429":
           description: Rate limited
 
-  /channels/{channel_id}/messages/{message_id}/reactions:
-    put:
-      tags: [Messages]
-      summary: Add an emoji reaction to a message
-      security: [{ bearerAuth: [] }]
-      parameters:
-        - $ref: "#/components/parameters/ChannelId"
-        - $ref: "#/components/parameters/MessageId"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/ReactionRequest"
-      responses:
-        "204":
-          description: Reaction added
-    delete:
-      tags: [Messages]
-      summary: Remove an emoji reaction from a message
-      security: [{ bearerAuth: [] }]
-      parameters:
-        - $ref: "#/components/parameters/ChannelId"
-        - $ref: "#/components/parameters/MessageId"
-        - name: emoji
-          in: query
-          required: true
-          schema:
-            type: string
-      responses:
-        "204":
-          description: Reaction removed
-
   /uploads/presign:
     post:
       tags: [Uploads]
@@ -459,6 +422,10 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
+    refreshCookie:
+      type: apiKey
+      in: cookie
+      name: qazcord_refresh
 
   parameters:
     GuildId:
@@ -558,11 +525,12 @@ components:
         password:
           type: string
 
-    RefreshRequest:
+    UpdateVoiceNodeRequest:
       type: object
       properties:
-        refresh_token:
-          type: string
+        voice_node_url:
+          type: [string, "null"]
+          pattern: "^wss?://[^\\s]+$"
 
     User:
       type: object
@@ -587,8 +555,6 @@ components:
       properties:
         access_token:
           type: string
-        refresh_token:
-          type: [string, "null"]
         token_type:
           type: string
           const: bearer
@@ -621,26 +587,6 @@ components:
         icon_url:
           type: [string, "null"]
         created_at:
-          type: string
-          format: date-time
-
-    GuildMember:
-      type: object
-      required: [user_id, username, display_name, role, joined_at]
-      properties:
-        user_id:
-          type: string
-          format: uuid
-        username:
-          type: string
-        display_name:
-          type: string
-        avatar_url:
-          type: [string, "null"]
-        role:
-          type: string
-          enum: [OWNER, MODERATOR, MEMBER]
-        joined_at:
           type: string
           format: date-time
 
@@ -796,15 +742,6 @@ components:
         created_at:
           type: string
           format: date-time
-
-    ReactionRequest:
-      type: object
-      required: [emoji]
-      properties:
-        emoji:
-          type: string
-          minLength: 1
-          maxLength: 16
 
     PresignUploadRequest:
       type: object

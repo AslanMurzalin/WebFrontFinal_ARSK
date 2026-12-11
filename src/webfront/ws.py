@@ -33,6 +33,10 @@ class EventBroadcaster:
         self._listener_task: asyncio.Task[None] | None = None
         self._instance_id = str(uuid4())
 
+    @property
+    def redis_client(self) -> Any | None:
+        return self._redis
+
     async def start(self, redis_client: Any | None = None) -> None:
         """Start one Redis pattern subscriber for this application process."""
         if self._listener_task and not self._listener_task.done():
