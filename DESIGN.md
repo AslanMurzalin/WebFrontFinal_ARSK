@@ -82,3 +82,10 @@ Avatars use a fixed 6-colour set (`indigo/emerald/rose/amber/sky/fuchsia-600–7
 - **Reconnecting / Backfilling states** of the connection pill need WebSocket reconnect logic; out of scope because the `/ws` protocol must not change. Today the pill shows `Connected` / `Offline`.
 - Unread badges, `Ctrl/Cmd+K` quick switcher, message virtualisation, optimistic pending messages (from `design-review.md`).
 - Author display names for other users: the API returns only `author_id`; a lookup endpoint/field is needed.
+
+## 11. Design contribution workflow
+- Start every design or UI change from a GitHub Issue with a relevant repository label. Keep the Issue specific about the user-facing outcome and acceptance criteria.
+- Create a separate branch from the current `main` for the change. Do not commit or push directly to `main`.
+- Open a pull request that references the Issue with `Closes #<number>` or `Refs #<number>`. Describe the changed screens and states, and include screenshots or other evidence when they help reviewers assess the UI.
+- State explicitly whether the change is presentation-only. If it changes API calls, the WebSocket protocol, LiveKit behavior, or other runtime behavior, call that out in the PR and make sure the Issue covers that scope.
+- List the checks actually run and their outcomes. Do not report a check as passing when it was not run.
