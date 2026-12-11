@@ -10,16 +10,26 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from webfront.auth import get_current_user
 from webfront.db import get_db
 from webfront.guilds import require_guild_member
-from webfront.models import Channel, Message, User
+from webfront.models import Attachment, Channel, Message, User
+from webfront.storage import create_presigned_get
 from webfront.ws import broadcaster
 
 router = APIRouter(prefix="/api/v1/channels", tags=["Messages"])
 
 
+class AttachmentOut(BaseModel):
+    id: UUID
+    filename: str
+    content_type: str
+    size_bytes: int
+    url: str
+
+
 class CreateMessageRequest(BaseModel):
     client_nonce: UUID
-    content: str = Field(default="", min_length=1, max_length=4000)
+    content: str = Field(default="", max_length=4000)
     reply_to_id: UUID | None = None
+    attachment_ids: list[UUID] = Field(default_factory=list, max_length=5)
 
 
 class MessageOut(BaseModel):
@@ -32,6 +42,7 @@ class MessageOut(BaseModel):
     client_nonce: UUID
     content: str
     reply_to_id: UUID | None
+    attachments: list[AttachmentOut] = Field(default_factory=list)
     created_at: datetime
 
 
@@ -43,6 +54,32 @@ async def _get_member_channel(db: AsyncSession, channel_id: UUID, user_id: UUID)
     return channel
 
 
+async def _attach_files_to_messages(db: AsyncSession, rows: list[Message]) -> list[MessageOut]:
+    if not rows:
+        return []
+    msg_ids = [m.id for m in rows]
+    att_rows = list(await db.scalars(select(Attachment).where(Attachment.message_id.in_(msg_ids))))
+    by_msg: dict[UUID, list[AttachmentOut]] = {}
+    for att in att_rows:
+        if att.message_id is None:
+            continue
+        by_msg.setdefault(att.message_id, []).append(
+            AttachmentOut(
+                id=att.id,
+                filename=att.filename,
+                content_type=att.content_type,
+                size_bytes=att.size_bytes,
+                url=create_presigned_get(att.object_key),
+            )
+        )
+    out: list[MessageOut] = []
+    for m in rows:
+        item = MessageOut.model_validate(m)
+        item.attachments = by_msg.get(m.id, [])
+        out.append(item)
+    return out
+
+
 @router.get("/{channel_id}/messages", response_model=list[MessageOut])
 async def list_messages(
     channel_id: UUID,
@@ -52,7 +89,7 @@ async def list_messages(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> list[MessageOut]:
-    channel = await _get_member_channel(db, channel_id, current_user.id)
+    await _get_member_channel(db, channel_id, current_user.id)
 
     stmt = select(Message).where(Message.channel_id == channel_id)
     if after_seq is not None:
@@ -64,7 +101,7 @@ async def list_messages(
         rows = list(await db.scalars(stmt.order_by(Message.seq.desc()).limit(limit)))
         rows.reverse()
 
-    return [MessageOut.model_validate(m) for m in rows]
+    return await _attach_files_to_messages(db, rows)
 
 
 @router.post("/{channel_id}/messages", response_model=MessageOut, status_code=status.HTTP_201_CREATED)
@@ -74,6 +111,9 @@ async def create_message(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> MessageOut:
+    if not payload.content.strip() and not payload.attachment_ids:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Message content or attachment required")
+
     channel = await _get_member_channel(db, channel_id, current_user.id)
 
     existing = await db.scalar(
@@ -84,7 +124,7 @@ async def create_message(
         )
     )
     if existing:
-        return MessageOut.model_validate(existing)
+        return (await _attach_files_to_messages(db, [existing]))[0]
 
     next_seq = await db.scalar(
         update(Channel)
@@ -101,6 +141,20 @@ async def create_message(
         reply_to_id=payload.reply_to_id,
     )
     db.add(msg)
+    await db.flush()
+
+    if payload.attachment_ids:
+        await db.execute(
+            update(Attachment)
+            .where(
+                Attachment.id.in_(payload.attachment_ids),
+                Attachment.channel_id == channel_id,
+                Attachment.uploader_id == current_user.id,
+                Attachment.message_id.is_(None),
+            )
+            .values(message_id=msg.id)
+        )
+
     try:
         await db.commit()
     except IntegrityError:
@@ -113,11 +167,11 @@ async def create_message(
             )
         )
         if existing:
-            return MessageOut.model_validate(existing)
+            return (await _attach_files_to_messages(db, [existing]))[0]
         raise
 
     await db.refresh(msg)
-    out = MessageOut.model_validate(msg)
+    out = (await _attach_files_to_messages(db, [msg]))[0]
     await broadcaster.publish_guild(
         channel.guild_id,
         {
