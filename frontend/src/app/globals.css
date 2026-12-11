@@ -8,3 +8,19 @@ body {
   background-color: #09090b;
   color: #f4f4f5;
 }
+
+/* Thin, low-contrast scrollbars keep the chat surface calm (no JS, no blur). */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #3f3f46 transparent;
+}
+
+/* Respect users who disable motion. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
