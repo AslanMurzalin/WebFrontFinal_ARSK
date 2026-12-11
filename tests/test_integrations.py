@@ -85,6 +85,18 @@ def test_voice_upload_and_telegram_integrations(client: TestClient) -> None:
     )
     assert ok_up.status_code == 201
     assert "upload_url" in ok_up.json()
+    att_id = ok_up.json()["attachment_id"]
+
+    # Attach image to message and verify it returns in message list
+    from uuid import uuid4
+    msg_with_img = client.post(
+        f"/api/v1/channels/{text_id}/messages",
+        json={"client_nonce": str(uuid4()), "content": "", "attachment_ids": [att_id]},
+        headers=headers,
+    )
+    assert msg_with_img.status_code == 201
+    assert len(msg_with_img.json()["attachments"]) == 1
+    assert msg_with_img.json()["attachments"][0]["filename"] == "shot.png"
 
     # LiveKit webhook signature check
     assert client.post("/api/v1/webhooks/livekit", json={"event": "room_started"}).status_code == 401

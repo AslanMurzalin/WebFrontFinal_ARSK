@@ -13,7 +13,8 @@ from webfront.auth import get_current_user
 from webfront.config import settings
 from webfront.db import get_db
 from webfront.guilds import require_guild_member
-from webfront.models import Channel, Guild, User
+from webfront.models import Attachment, Channel, Guild, User
+from webfront.storage import create_presigned_put
 from webfront.ws import broadcaster
 
 router = APIRouter(prefix="/api/v1", tags=["Integrations"])
@@ -73,12 +74,21 @@ async def presign_upload(
     await require_guild_member(db, channel.guild_id, current_user.id)
 
     attachment_id = uuid4()
-    object_key = f"channels/{channel.id}/{attachment_id}/{payload.filename}"
-    if settings.storage_provider == "mock":
-        upload_url = f"{settings.s3_endpoint_url}/{settings.s3_bucket}/{object_key}?mock_presign=1"
-    else:
-        upload_url = f"{settings.s3_endpoint_url}/{settings.s3_bucket}/{object_key}"
-
+    safe_name = payload.filename.replace("/", "_").replace("\\", "_")
+    object_key = f"channels/{channel.id}/{attachment_id}/{safe_name}"
+    db.add(
+        Attachment(
+            id=attachment_id,
+            channel_id=channel.id,
+            uploader_id=current_user.id,
+            object_key=object_key,
+            filename=safe_name,
+            content_type=payload.content_type,
+            size_bytes=payload.size_bytes,
+        )
+    )
+    await db.commit()
+    upload_url = create_presigned_put(object_key, payload.content_type, expires_in=300)
     return PresignUploadResponse(attachment_id=attachment_id, upload_url=upload_url)
 
 

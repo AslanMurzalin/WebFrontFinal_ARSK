@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Hash, LogIn, LogOut, Menu, Mic, MicOff, PhoneOff, Plus, Send, Settings, UserPlus, Volume2, Wifi, WifiOff, X } from "lucide-react";
+import { Hash, LogIn, LogOut, Menu, Mic, MicOff, Paperclip, PhoneOff, Plus, Send, Settings, UserPlus, Volume2, Wifi, WifiOff, X } from "lucide-react";
 import { AudioPresets, Room, RoomEvent, Track } from "livekit-client";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
@@ -10,7 +10,8 @@ const WS_URL = process.env.NEXT_PUBLIC_WS_URL ?? "ws://localhost:8000/ws";
 type User = { id: string; username: string; display_name: string };
 type Guild = { id: string; name: string; owner_id: string };
 type Channel = { id: string; guild_id: string; name: string; type: "TEXT" | "VOICE"; next_seq: number };
-type Message = { id: string; channel_id: string; author_id: string; seq: number; content: string; created_at: string };
+type Attachment = { id: string; filename: string; content_type: string; size_bytes: number; url: string };
+type Message = { id: string; channel_id: string; author_id: string; seq: number; content: string; attachments?: Attachment[]; created_at: string };
 
 const AVATAR_COLORS = ["bg-indigo-600", "bg-emerald-700", "bg-rose-700", "bg-amber-700", "bg-sky-700", "bg-fuchsia-700"];
 
@@ -53,6 +54,7 @@ export default function HomePage() {
   const [activeChannelId, setActiveChannelId] = useState<string | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState("");
+  const [uploading, setUploading] = useState(false);
   const [wsConnected, setWsConnected] = useState(false);
   const [voiceRoom, setVoiceRoom] = useState<string | null>(null);
   const [micMuted, setMicMuted] = useState(false);
@@ -69,6 +71,7 @@ export default function HomePage() {
 
   const wsRef = useRef<WebSocket | null>(null);
   const roomRef = useRef<Room | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const audioContainerRef = useRef<HTMLDivElement | null>(null);
   const meterStopRef = useRef<(() => void) | null>(null);
   const activeChannelRef = useRef<string | null>(null);
@@ -345,6 +348,43 @@ export default function HomePage() {
       body: JSON.stringify({ client_nonce: crypto.randomUUID(), content }),
     });
     setMessages((prev) => (prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]));
+  }
+
+  async function uploadAndSendFile(file: File) {
+    if (!activeChannelId || uploading) return;
+    setUploading(true);
+    try {
+      const presign = await apiFetch<{ attachment_id: string; upload_url: string }>("/api/v1/uploads/presign", {
+        method: "POST",
+        body: JSON.stringify({
+          channel_id: activeChannelId,
+          filename: file.name || "image.png",
+          content_type: file.type || "image/png",
+          size_bytes: file.size,
+        }),
+      });
+      const putRes = await fetch(presign.upload_url, {
+        method: "PUT",
+        headers: { "Content-Type": file.type || "image/png" },
+        body: file,
+      });
+      if (!putRes.ok) throw new Error("Upload to S3 failed");
+      const content = draft.trim();
+      setDraft("");
+      const msg = await apiFetch<Message>(`/api/v1/channels/${activeChannelId}/messages`, {
+        method: "POST",
+        body: JSON.stringify({
+          client_nonce: crypto.randomUUID(),
+          content,
+          attachment_ids: [presign.attachment_id],
+        }),
+      });
+      setMessages((prev) => (prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]));
+    } catch (err) {
+      window.alert(err instanceof Error ? err.message : "Failed to upload file");
+    } finally {
+      setUploading(false);
+    }
   }
 
   if (!token || !user) {
@@ -765,7 +805,34 @@ export default function HomePage() {
                           </time>
                         </div>
                       )}
-                      <p className="text-sm leading-6 text-zinc-200 whitespace-pre-wrap break-words">{m.content}</p>
+                      {m.content && <p className="text-sm leading-6 text-zinc-200 whitespace-pre-wrap break-words">{m.content}</p>}
+                      {m.attachments && m.attachments.length > 0 && (
+                        <div className="mt-1.5 flex flex-wrap gap-2">
+                          {m.attachments.map((att) =>
+                            att.content_type.startsWith("image/") ? (
+                              <a key={att.id} href={att.url} target="_blank" rel="noreferrer" className="block">
+                                <img
+                                  src={att.url}
+                                  alt={att.filename}
+                                  loading="lazy"
+                                  className="max-h-72 max-w-full rounded-lg border border-zinc-800 object-contain bg-zinc-900"
+                                />
+                              </a>
+                            ) : (
+                              <a
+                                key={att.id}
+                                href={att.url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-1.5 rounded-md border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-xs text-indigo-300 hover:bg-zinc-800"
+                              >
+                                <Paperclip className="w-3.5 h-3.5" />
+                                <span className="truncate max-w-xs">{att.filename}</span>
+                              </a>
+                            )
+                          )}
+                        </div>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -778,10 +845,38 @@ export default function HomePage() {
         <form onSubmit={sendMessage} className="shrink-0 px-3 md:px-4 pb-3 pt-2">
           <div className="mx-auto w-full max-w-3xl flex gap-2">
             <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/png,image/jpeg,image/webp,image/gif,application/pdf,text/plain"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                if (file) uploadAndSendFile(file);
+              }}
+            />
+            <button
+              type="button"
+              disabled={!activeChannel || uploading}
+              onClick={() => fileInputRef.current?.click()}
+              title="Upload image or file"
+              aria-label="Upload image or file"
+              className={`rounded-lg border border-zinc-700 bg-zinc-900 hover:bg-zinc-800 disabled:opacity-40 px-3 py-2 flex items-center text-zinc-300 ${focusRing}`}
+            >
+              <Paperclip className="w-4 h-4" />
+            </button>
+            <input
               type="text"
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
-              placeholder={activeChannel ? `Message #${activeChannel.name}` : "Create or select a channel"}
+              onPaste={(e) => {
+                const file = Array.from(e.clipboardData.files).find((f) => f.type.startsWith("image/"));
+                if (file) {
+                  e.preventDefault();
+                  uploadAndSendFile(file);
+                }
+              }}
+              placeholder={uploading ? "Uploading..." : activeChannel ? `Message #${activeChannel.name}` : "Create or select a channel"}
               aria-label="Message"
               disabled={!activeChannel}
               className="flex-1 min-w-0 rounded-lg bg-zinc-900 border border-zinc-700 px-3 py-2.5 text-sm outline-none placeholder:text-zinc-500 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 disabled:opacity-50"
