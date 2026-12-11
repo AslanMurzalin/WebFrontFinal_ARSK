@@ -49,13 +49,14 @@
 - **State Management:** Zustand stores split by domain (`authStore`, `guildStore`, `channelStore`, `messageStore`, `voiceStore`, `connectionStore`).
 - **Contract Safety:** Uses TypeScript types & fetch client auto-generated from `docs/specs/openapi.yaml`.
 - **Performance:** Virtualized message list (`@tanstack/react-virtual`) to keep DOM nodes constant regardless of channel history length.
-- **Resilience:** Tracks `last_seq` per subscribed channel. On WebSocket reconnect, sends `SUBSCRIBE` and triggers `GET /channels/{id}/messages?after_seq=<last_seq>` to fill any missed messages.
+- **Resilience:** Tracks the contiguous `last_seq` for the active text channel. On WebSocket reconnect or a Redis subscriber recovery, the client requests `GET /channels/{id}/messages?after_seq=<last_seq>` and merges results by message id and sequence to fill missed messages without duplicates.
 
 ### 2.2 FastAPI Backend (`src/` / `backend/`)
 - **REST API:** Stateless HTTP handlers for auth, guilds, invites, channels, message writes, presigned uploads, and LiveKit token minting.
 - **WebSocket Gateway (`/ws`):**
   - Authenticates via short-lived JWT (`Authorization` header or initial `AUTH` frame—never logged in URLs).
-  - Subscribes the socket to Redis Pub/Sub channels for all Guilds the user belongs to (`guild:{guild_id}:events`).
+  - Keeps authenticated sockets grouped by Guild in the local process. One Redis pattern subscriber per process listens for `guild:*:events` and forwards each event only to locally connected sockets for that Guild.
+  - Publishes membership updates to `user:{user_id}:membership_events` so a user who joins a Guild through a different API process is added to the socket groups in every process.
   - Enforces 30s heartbeat (`PING`/`PONG`); drops dead connections after 45s.
 - **Async Worker:** Consumes `queue:telegram_notifications` from Redis to deliver offline `@mention` alerts and Phone-to-Dev commands without blocking the API/WS event loop.
 
@@ -99,6 +100,7 @@ All frames are JSON envelopes carrying `trace_id` for end-to-end observability:
 - `TYPING_START`: Ephemeral typing notification
 - `PRESENCE_UPDATE`: `{ "user_id": "...", "status": "online" | "offline" }`
 - `VOICE_STATE_UPDATE`: `{ "channel_id": "...", "participants": [...] }`
+- `RESYNC_REQUIRED`: Redis Pub/Sub recovered after a disconnect; the client backfills the active text channel from its last contiguous sequence.
 
 ---
 

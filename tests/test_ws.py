@@ -1,5 +1,6 @@
 import asyncio
 from collections.abc import AsyncGenerator
+from fnmatch import fnmatchcase
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
@@ -9,6 +10,145 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from webfront.db import Base, get_db
 from webfront.main import app
 import webfront.ws as ws_module
+
+
+class MemoryRedisServer:
+    def __init__(self) -> None:
+        self.subscribers: set[MemoryRedisPubSub] = set()
+
+    async def wait_for_subscribers(self, expected: int) -> None:
+        async def wait() -> None:
+            while len(self.subscribers) < expected:
+                await asyncio.sleep(0.001)
+
+        await asyncio.wait_for(wait(), timeout=1)
+
+    async def disconnect_subscribers(self) -> None:
+        for subscriber in list(self.subscribers):
+            await subscriber.queue.put({"type": "close"})
+
+
+class MemoryRedisPubSub:
+    def __init__(self, server: MemoryRedisServer) -> None:
+        self.server = server
+        self.patterns: set[str] = set()
+        self.queue: asyncio.Queue[dict[str, object]] = asyncio.Queue()
+
+    async def psubscribe(self, *patterns: str) -> None:
+        self.patterns.update(patterns)
+        self.server.subscribers.add(self)
+
+    async def listen(self):
+        while True:
+            message = await self.queue.get()
+            if message.get("type") == "close":
+                return
+            yield message
+
+    async def aclose(self) -> None:
+        self.server.subscribers.discard(self)
+        await self.queue.put({"type": "close"})
+
+
+class MemoryRedis:
+    def __init__(self, server: MemoryRedisServer) -> None:
+        self.server = server
+
+    def pubsub(self) -> MemoryRedisPubSub:
+        return MemoryRedisPubSub(self.server)
+
+    async def publish(self, channel: str, data: str) -> int:
+        delivered = 0
+        for subscriber in list(self.server.subscribers):
+            if any(fnmatchcase(channel, pattern) for pattern in subscriber.patterns):
+                await subscriber.queue.put({"type": "pmessage", "channel": channel, "data": data})
+                delivered += 1
+        return delivered
+
+    async def aclose(self) -> None:
+        return None
+
+
+class FakeWebSocket:
+    def __init__(self) -> None:
+        self.frames: asyncio.Queue[dict[str, object]] = asyncio.Queue()
+
+    async def send_json(self, event: dict[str, object]) -> None:
+        await self.frames.put(event)
+
+
+def test_redis_fanout_reaches_other_process_and_syncs_new_membership() -> None:
+    async def exercise() -> None:
+        server = MemoryRedisServer()
+        publisher = ws_module.EventBroadcaster()
+        receiver = ws_module.EventBroadcaster()
+        publisher_redis = MemoryRedis(server)
+        receiver_redis = MemoryRedis(server)
+        await publisher.start(publisher_redis)
+        await receiver.start(receiver_redis)
+        await server.wait_for_subscribers(2)
+
+        user_id = uuid4()
+        guild_id = uuid4()
+        socket = FakeWebSocket()
+        receiver.connect_user(user_id, [], socket)  # type: ignore[arg-type]
+
+        # Membership is created by an HTTP request handled by the other process.
+        await publisher.subscribe_user_to_guild(user_id, guild_id)
+        await publisher.publish_guild(guild_id, {"op": "MESSAGE_CREATE", "seq": 1})
+
+        event = await asyncio.wait_for(socket.frames.get(), timeout=1)
+        assert event == {"op": "MESSAGE_CREATE", "seq": 1}
+
+        await publisher.stop()
+        await receiver.stop()
+
+    asyncio.run(exercise())
+
+
+def test_redis_subscriber_recovery_requests_client_backfill() -> None:
+    async def exercise() -> None:
+        server = MemoryRedisServer()
+        broadcaster = ws_module.EventBroadcaster()
+        await broadcaster.start(MemoryRedis(server))
+        await server.wait_for_subscribers(1)
+
+        socket = FakeWebSocket()
+        broadcaster.connect_user(uuid4(), [uuid4()], socket)  # type: ignore[arg-type]
+        await server.disconnect_subscribers()
+
+        frame = await asyncio.wait_for(socket.frames.get(), timeout=2)
+        assert frame == {"op": "RESYNC_REQUIRED"}
+        await broadcaster.stop()
+
+    asyncio.run(exercise())
+
+
+def test_local_websocket_delivery_survives_redis_publish_failure() -> None:
+    class UnavailableRedis:
+        async def publish(self, _channel: str, _data: str) -> int:
+            from redis.exceptions import RedisError
+
+            raise RedisError("redis unavailable")
+
+        async def aclose(self) -> None:
+            return None
+
+    async def exercise() -> None:
+        broadcaster = ws_module.EventBroadcaster()
+        broadcaster._redis = UnavailableRedis()  # type: ignore[assignment]
+        user_id = uuid4()
+        guild_id = uuid4()
+        socket = FakeWebSocket()
+        broadcaster.connect_user(user_id, [guild_id], socket)  # type: ignore[arg-type]
+
+        await broadcaster.publish_guild(guild_id, {"op": "MESSAGE_CREATE", "seq": 1})
+
+        event = await asyncio.wait_for(socket.frames.get(), timeout=1)
+        assert event["seq"] == 1
+        await broadcaster.stop()
+
+    asyncio.run(exercise())
 
 
 @pytest.fixture()

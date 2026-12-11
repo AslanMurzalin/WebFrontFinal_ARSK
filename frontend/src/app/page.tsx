@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Hash, LogIn, LogOut, Maximize2, Menu, Mic, MicOff, Monitor, MonitorOff, Paperclip, PhoneOff, Plus, Send, Settings, UserPlus, Volume2, Wifi, WifiOff, X } from "lucide-react";
 import { AudioPresets, Room, RoomEvent, Track, VideoPresets } from "livekit-client";
+import { SequenceTracker, startRealtimeSocket } from "./realtime.mjs";
 
 function getApiUrl() {
   if (process.env.NEXT_PUBLIC_API_URL) return process.env.NEXT_PUBLIC_API_URL;
@@ -95,6 +96,9 @@ export default function HomePage() {
   const videoContainerRef = useRef<HTMLDivElement | null>(null);
   const meterStopRef = useRef<(() => void) | null>(null);
   const activeChannelRef = useRef<string | null>(null);
+  const sequenceTrackersRef = useRef(new Map<string, SequenceTracker>());
+  const syncTasksRef = useRef(new Map<string, Promise<void>>());
+  const syncAgainRef = useRef(new Set<string>());
   const bottomRef = useRef<HTMLDivElement | null>(null);
   activeChannelRef.current = activeChannelId;
 
@@ -166,6 +170,77 @@ export default function HomePage() {
     return res.json();
   }
 
+  function mergeChannelMessages(channelId: string, incoming: Message[]) {
+    if (activeChannelRef.current !== channelId) return;
+    setMessages((previous) => {
+      const byId = new Map(
+        previous
+          .filter((message) => message.channel_id === channelId)
+          .map((message) => [message.id, message]),
+      );
+      for (const message of incoming) byId.set(message.id, message);
+      return [...byId.values()].sort((a, b) => a.seq - b.seq);
+    });
+  }
+
+  function getSequenceTracker(channelId: string) {
+    let tracker = sequenceTrackersRef.current.get(channelId);
+    if (!tracker) {
+      tracker = new SequenceTracker();
+      sequenceTrackersRef.current.set(channelId, tracker);
+    }
+    return tracker;
+  }
+
+  function syncChannelMessages(channelId: string, resetCursor = false, rerunIfBusy = false): Promise<void> {
+    const existingTask = syncTasksRef.current.get(channelId);
+    if (existingTask) {
+      if (rerunIfBusy) syncAgainRef.current.add(channelId);
+      return existingTask;
+    }
+
+    const tracker = getSequenceTracker(channelId);
+    if (resetCursor) {
+      tracker.reset();
+    }
+
+    const task = (async () => {
+      if (tracker.lastSeq === null) {
+        const latest = await apiFetch<Message[]>(`/api/v1/channels/${channelId}/messages?limit=50`);
+        if (activeChannelRef.current !== channelId) return;
+        mergeChannelMessages(channelId, latest);
+        tracker.seed(latest);
+      }
+
+      while (activeChannelRef.current === channelId) {
+        const cursor = tracker.lastSeq ?? 0;
+
+        const missed = await apiFetch<Message[]>(
+          `/api/v1/channels/${channelId}/messages?after_seq=${cursor}&limit=100`,
+        );
+        if (activeChannelRef.current !== channelId) return;
+        if (missed.length === 0) break;
+
+        mergeChannelMessages(channelId, missed);
+        const nextCursor = tracker.reconcile(missed);
+        if (nextCursor === cursor) break;
+        if (missed.length < 100 && !tracker.hasGap) break;
+      }
+    })()
+      .catch(() => {})
+      .finally(() => {
+        if (syncTasksRef.current.get(channelId) === task) {
+          syncTasksRef.current.delete(channelId);
+          if (syncAgainRef.current.delete(channelId) && activeChannelRef.current === channelId) {
+            void syncChannelMessages(channelId);
+          }
+        }
+      });
+
+    syncTasksRef.current.set(channelId, task);
+    return task;
+  }
+
   async function handleAuth(e: React.FormEvent) {
     e.preventDefault();
     setAuthError(null);
@@ -198,18 +273,38 @@ export default function HomePage() {
       })
       .catch(() => {});
 
-    const ws = new WebSocket(getWsUrl());
-    wsRef.current = ws;
-    ws.onopen = () => ws.send(JSON.stringify({ op: "AUTH", token }));
-    ws.onmessage = (ev) => {
-      const frame = JSON.parse(ev.data);
-      if (frame.op === "READY") setWsConnected(true);
-      if (frame.op === "MESSAGE_CREATE" && frame.channel_id === activeChannelRef.current) {
-        setMessages((prev) => (prev.some((m) => m.id === frame.data.id) ? prev : [...prev, frame.data]));
-      }
+    const stop = startRealtimeSocket({
+      url: getWsUrl(),
+      token,
+      onSocketChange: (socket: WebSocket | null) => {
+        wsRef.current = socket;
+      },
+      onConnectionChange: (connected) => {
+        setWsConnected(connected);
+      },
+      onReady: () => {
+        const channelId = activeChannelRef.current;
+        if (channelId) void syncChannelMessages(channelId, false, true);
+      },
+      onFrame: (frame: { op?: string; channel_id?: string; data?: Message }) => {
+        if (frame.op === "RESYNC_REQUIRED") {
+          const channelId = activeChannelRef.current;
+          if (channelId) void syncChannelMessages(channelId, false, true);
+        }
+        if (frame.op === "MESSAGE_CREATE" && frame.channel_id && frame.data) {
+          const channelId = frame.channel_id;
+          if (channelId !== activeChannelRef.current) return;
+          mergeChannelMessages(channelId, [frame.data]);
+          const result = getSequenceTracker(channelId).observe(frame.data);
+          if (result === "gap" || result === "uninitialized") {
+            void syncChannelMessages(channelId, false, true);
+          }
+        }
+      },
+    });
+    return () => {
+      stop();
     };
-    ws.onclose = () => setWsConnected(false);
-    return () => ws.close();
   }, [token]);
 
   useEffect(() => {
@@ -225,9 +320,7 @@ export default function HomePage() {
 
   useEffect(() => {
     if (!token || !activeChannelId) return;
-    apiFetch<Message[]>(`/api/v1/channels/${activeChannelId}/messages?limit=50`)
-      .then(setMessages)
-      .catch(() => {});
+    void syncChannelMessages(activeChannelId, true);
   }, [token, activeChannelId]);
 
   async function createGuild() {
