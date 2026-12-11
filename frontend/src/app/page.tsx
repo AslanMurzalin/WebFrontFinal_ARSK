@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Hash, LogIn, LogOut, Menu, Mic, MicOff, Paperclip, PhoneOff, Plus, Send, Settings, UserPlus, Volume2, Wifi, WifiOff, X } from "lucide-react";
-import { AudioPresets, Room, RoomEvent, Track } from "livekit-client";
+import { Hash, LogIn, LogOut, Maximize2, Menu, Mic, MicOff, Monitor, MonitorOff, Paperclip, PhoneOff, Plus, Send, Settings, UserPlus, Volume2, Wifi, WifiOff, X } from "lucide-react";
+import { AudioPresets, Room, RoomEvent, Track, VideoPresets } from "livekit-client";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 const WS_URL = process.env.NEXT_PUBLIC_WS_URL ?? "ws://localhost:8000/ws";
@@ -58,6 +58,9 @@ export default function HomePage() {
   const [wsConnected, setWsConnected] = useState(false);
   const [voiceRoom, setVoiceRoom] = useState<string | null>(null);
   const [micMuted, setMicMuted] = useState(false);
+  const [screenSharing, setScreenSharing] = useState(false);
+  const [screenQuality, setScreenQuality] = useState<"720p" | "1080p">("720p");
+  const [remoteScreenAuthor, setRemoteScreenAuthor] = useState<string | null>(null);
   const [voiceError, setVoiceError] = useState<string | null>(null);
   const [showMicSettings, setShowMicSettings] = useState(false);
   const [mics, setMics] = useState<MediaDeviceInfo[]>([]);
@@ -73,6 +76,7 @@ export default function HomePage() {
   const roomRef = useRef<Room | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const audioContainerRef = useRef<HTMLDivElement | null>(null);
+  const videoContainerRef = useRef<HTMLDivElement | null>(null);
   const meterStopRef = useRef<(() => void) | null>(null);
   const activeChannelRef = useRef<string | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
@@ -287,19 +291,31 @@ export default function HomePage() {
           red: true,
         },
       });
-      room.on(RoomEvent.TrackSubscribed, (track) => {
+      room.on(RoomEvent.TrackSubscribed, (track, _pub, participant) => {
         if (track.kind === Track.Kind.Audio && audioContainerRef.current) {
           const el = track.attach();
           audioContainerRef.current.appendChild(el);
         }
+        if (track.kind === Track.Kind.Video && videoContainerRef.current) {
+          videoContainerRef.current.innerHTML = "";
+          const el = track.attach();
+          el.className = "w-full max-h-80 rounded-lg bg-black object-contain";
+          videoContainerRef.current.appendChild(el);
+          setRemoteScreenAuthor(participant.name || participant.identity);
+        }
       });
       room.on(RoomEvent.TrackUnsubscribed, (track) => {
         track.detach().forEach((el) => el.remove());
+        if (track.kind === Track.Kind.Video) setRemoteScreenAuthor(null);
+      });
+      room.on(RoomEvent.LocalTrackUnpublished, (pub) => {
+        if (pub.source === Track.Source.ScreenShare) setScreenSharing(false);
       });
       await room.connect(res.livekit_url, res.token);
       await room.localParticipant.setMicrophoneEnabled(true);
       roomRef.current = room;
       setMicMuted(false);
+      setScreenSharing(false);
       setVoiceRoom(res.room_name);
       await loadMics();
       const micPub = Array.from(room.localParticipant.audioTrackPublications.values())[0];
@@ -324,6 +340,38 @@ export default function HomePage() {
     setMicMuted(nextMuted);
   }
 
+  async function toggleScreenShare() {
+    const room = roomRef.current;
+    if (!room) return;
+    const next = !screenSharing;
+    try {
+      if (!next) {
+        await room.localParticipant.setScreenShareEnabled(false);
+        setScreenSharing(false);
+        return;
+      }
+      const is1080 = screenQuality === "1080p";
+      await room.localParticipant.setScreenShareEnabled(
+        true,
+        {
+          audio: true,
+          resolution: is1080 ? { width: 1920, height: 1080, frameRate: 30 } : { width: 1280, height: 720, frameRate: 24 },
+          contentHint: "detail",
+        },
+        {
+          simulcast: true,
+          videoEncoding: is1080 ? { maxBitrate: 2_800_000, maxFramerate: 30 } : { maxBitrate: 1_200_000, maxFramerate: 24 },
+          screenShareEncoding: is1080 ? VideoPresets.h1080.encoding : VideoPresets.h720.encoding,
+          degradationPreference: is1080 ? "maintain-resolution" : "maintain-framerate",
+        }
+      );
+      setScreenSharing(true);
+    } catch (err) {
+      setVoiceError(err instanceof Error ? err.message : "Screen share cancelled");
+      setScreenSharing(false);
+    }
+  }
+
   async function leaveVoice() {
     meterStopRef.current?.();
     meterStopRef.current = null;
@@ -334,8 +382,13 @@ export default function HomePage() {
     if (audioContainerRef.current) {
       audioContainerRef.current.innerHTML = "";
     }
+    if (videoContainerRef.current) {
+      videoContainerRef.current.innerHTML = "";
+    }
     setVoiceRoom(null);
     setMicMuted(false);
+    setScreenSharing(false);
+    setRemoteScreenAuthor(null);
   }
 
   async function sendMessage(e: React.FormEvent) {
@@ -646,6 +699,23 @@ export default function HomePage() {
                   <span>Echo Cancellation</span>
                   <input type="checkbox" checked={echoCancellation} onChange={(e) => setEchoCancellation(e.target.checked)} />
                 </label>
+                <div className="flex items-center justify-between text-[11px] text-zinc-300">
+                  <span>Screen Share</span>
+                  <div className="flex rounded border border-zinc-800 bg-zinc-950 p-0.5">
+                    {(["720p", "1080p"] as const).map((q) => (
+                      <button
+                        key={q}
+                        type="button"
+                        onClick={() => setScreenQuality(q)}
+                        className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${
+                          screenQuality === q ? "bg-indigo-600 text-white" : "text-zinc-400 hover:text-zinc-200"
+                        }`}
+                      >
+                        {q}
+                      </button>
+                    ))}
+                  </div>
+                </div>
                 <div className="space-y-1">
                   <div className="text-[10px] text-zinc-400">Input Level</div>
                   <div className="h-1.5 w-full rounded bg-zinc-950 overflow-hidden">
@@ -664,6 +734,17 @@ export default function HomePage() {
                     <div className="text-xs font-semibold text-emerald-300">Voice Connected</div>
                     <div className="text-[11px] text-zinc-400 truncate">{voiceChannelName}</div>
                   </div>
+                  <button
+                    onClick={toggleScreenShare}
+                    title={screenSharing ? "Stop Screen Share" : `Share Screen (${screenQuality})`}
+                    aria-label={screenSharing ? "Stop screen share" : "Share screen"}
+                    aria-pressed={screenSharing}
+                    className={`p-1.5 rounded ${focusRing} ${
+                      screenSharing ? "bg-indigo-600 text-white" : "text-zinc-300 hover:bg-emerald-900/50"
+                    }`}
+                  >
+                    {screenSharing ? <MonitorOff className="w-4 h-4" /> : <Monitor className="w-4 h-4" />}
+                  </button>
                   <button
                     onClick={toggleMute}
                     title={micMuted ? "Unmute" : "Mute"}
@@ -761,6 +842,23 @@ export default function HomePage() {
             </div>
           </div>
         </header>
+
+        <div className={remoteScreenAuthor ? "shrink-0 border-b border-zinc-800 bg-zinc-950 p-3" : "hidden"}>
+          <div className="mx-auto w-full max-w-3xl space-y-1.5">
+            <div className="flex items-center justify-between text-xs text-zinc-300">
+              <span>Live Stream — <strong className="text-emerald-400">{remoteScreenAuthor}</strong></span>
+              <button
+                type="button"
+                onClick={() => videoContainerRef.current?.querySelector("video")?.requestFullscreen()}
+                className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] bg-zinc-900 border border-zinc-700 hover:bg-zinc-800 ${focusRing}`}
+              >
+                <Maximize2 className="w-3 h-3" />
+                Fullscreen
+              </button>
+            </div>
+            <div ref={videoContainerRef} className="w-full" />
+          </div>
+        </div>
 
         <div role="log" aria-live="polite" aria-label="Messages" className="flex-1 overflow-y-auto py-4">
           <div className="mx-auto w-full max-w-3xl px-3 md:px-4">
