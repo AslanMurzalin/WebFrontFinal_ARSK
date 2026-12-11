@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Hash, Headphones, LogIn, LogOut, Mic, MicOff, Plus, Send, Settings, UserPlus, Wifi, WifiOff } from "lucide-react";
+import { Hash, LogIn, LogOut, Menu, Mic, MicOff, PhoneOff, Plus, Send, Settings, UserPlus, Volume2, Wifi, WifiOff, X } from "lucide-react";
 import { AudioPresets, Room, RoomEvent, Track } from "livekit-client";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
@@ -11,6 +11,32 @@ type User = { id: string; username: string; display_name: string };
 type Guild = { id: string; name: string; owner_id: string };
 type Channel = { id: string; guild_id: string; name: string; type: "TEXT" | "VOICE"; next_seq: number };
 type Message = { id: string; channel_id: string; author_id: string; seq: number; content: string; created_at: string };
+
+const AVATAR_COLORS = ["bg-indigo-600", "bg-emerald-700", "bg-rose-700", "bg-amber-700", "bg-sky-700", "bg-fuchsia-700"];
+
+function avatarColor(id: string) {
+  let h = 0;
+  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0;
+  return AVATAR_COLORS[h % AVATAR_COLORS.length];
+}
+
+function formatTime(iso: string) {
+  return new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
+function dayKey(iso: string) {
+  return new Date(iso).toDateString();
+}
+
+function formatDay(iso: string) {
+  return new Date(iso).toLocaleDateString([], { day: "numeric", month: "long", year: "numeric" });
+}
+
+/** Consecutive messages from the same author within 5 minutes share one header. */
+function isGrouped(prev: Message | undefined, cur: Message) {
+  if (!prev || prev.author_id !== cur.author_id) return false;
+  return new Date(cur.created_at).getTime() - new Date(prev.created_at).getTime() < 5 * 60 * 1000;
+}
 
 export default function HomePage() {
   const [token, setToken] = useState<string | null>(null);
@@ -38,6 +64,8 @@ export default function HomePage() {
   const [echoCancellation, setEchoCancellation] = useState(true);
   const [micLevel, setMicLevel] = useState(0);
   const [inviteCode, setInviteCode] = useState<string | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [voiceChannelId, setVoiceChannelId] = useState<string | null>(null);
 
   const wsRef = useRef<WebSocket | null>(null);
   const roomRef = useRef<Room | null>(null);
@@ -321,15 +349,17 @@ export default function HomePage() {
 
   if (!token || !user) {
     return (
-      <main className="min-h-screen flex items-center justify-center bg-zinc-950 p-4">
+      <main className="min-h-dvh flex items-center justify-center bg-zinc-950 p-4">
         <form onSubmit={handleAuth} className="w-full max-w-sm rounded-xl border border-zinc-800 bg-zinc-900 p-6 space-y-4">
           <h1 className="text-xl font-semibold">QazCord</h1>
           <p className="text-xs text-zinc-400">Lightweight, always-available community & voice hub</p>
-          {authError && <div className="rounded bg-red-950/60 border border-red-800 px-3 py-2 text-xs text-red-200">{authError}</div>}
+          {authError && <div role="alert" className="rounded bg-red-950/60 border border-red-800 px-3 py-2 text-xs text-red-200">{authError}</div>}
           <input
             type="email"
             required
             placeholder="Email"
+            aria-label="Email"
+            autoComplete="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             className="w-full rounded-lg bg-zinc-950 border border-zinc-800 px-3 py-2 text-sm outline-none focus:border-indigo-500"
@@ -340,6 +370,8 @@ export default function HomePage() {
               required
               minLength={3}
               placeholder="Username"
+              aria-label="Username"
+              autoComplete="username"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               className="w-full rounded-lg bg-zinc-950 border border-zinc-800 px-3 py-2 text-sm outline-none focus:border-indigo-500"
@@ -350,6 +382,8 @@ export default function HomePage() {
             required
             minLength={8}
             placeholder="Password (min 8 chars)"
+            aria-label="Password"
+            autoComplete={authMode === "register" ? "new-password" : "current-password"}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             className="w-full rounded-lg bg-zinc-950 border border-zinc-800 px-3 py-2 text-sm outline-none focus:border-indigo-500"
@@ -371,202 +405,396 @@ export default function HomePage() {
 
   const activeGuild = guilds.find((g) => g.id === activeGuildId);
   const activeChannel = channels.find((c) => c.id === activeChannelId);
+  const textChannels = channels.filter((c) => c.type === "TEXT");
+  const voiceChannels = channels.filter((c) => c.type === "VOICE");
+  const voiceChannelName = channels.find((c) => c.id === voiceChannelId)?.name ?? "Voice";
+
+  function authorName(authorId: string) {
+    return authorId === user?.id ? user.display_name || user.username : authorId.slice(0, 8);
+  }
+
+  function selectTextChannel(id: string) {
+    setActiveChannelId(id);
+    setMenuOpen(false);
+  }
+
+  const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400";
 
   return (
-    <div className="h-screen flex bg-zinc-950 text-zinc-100 overflow-hidden">
-      {/* Column 1: Guild Rail */}
-      <aside className="w-16 bg-zinc-950 border-r border-zinc-800/80 flex flex-col items-center py-3 gap-2">
-        {guilds.map((g) => (
-          <button
-            key={g.id}
-            onClick={() => setActiveGuildId(g.id)}
-            title={g.name}
-            className={`w-11 h-11 rounded-2xl flex items-center justify-center text-sm font-semibold transition ${
-              g.id === activeGuildId ? "bg-indigo-600 text-white" : "bg-zinc-800 text-zinc-300 hover:bg-zinc-700"
-            }`}
-          >
-            {g.name.slice(0, 2).toUpperCase()}
-          </button>
-        ))}
+    <div className="h-dvh flex bg-zinc-950 text-zinc-100 overflow-hidden">
+      {menuOpen && (
         <button
-          onClick={createGuild}
-          title="Create Server"
-          className="w-11 h-11 rounded-2xl bg-zinc-900 border border-zinc-800 hover:border-emerald-600 text-emerald-400 flex items-center justify-center"
-        >
-          <Plus className="w-5 h-5" />
-        </button>
-        <button
-          onClick={joinByInvite}
-          title="Join by Invite Code"
-          className="w-11 h-11 rounded-2xl bg-zinc-900 border border-zinc-800 hover:border-indigo-500 text-indigo-400 flex items-center justify-center"
-        >
-          <LogIn className="w-5 h-5" />
-        </button>
-      </aside>
+          aria-label="Close menu"
+          onClick={() => setMenuOpen(false)}
+          className="fixed inset-0 z-30 bg-black/60 md:hidden"
+        />
+      )}
 
-      {/* Column 2: Channels & Voice Bar */}
-      <aside className="w-60 bg-zinc-900/70 border-r border-zinc-800/80 flex flex-col">
-        <div className="h-12 px-4 border-b border-zinc-800/80 flex items-center justify-between">
-          <span className="font-semibold text-sm truncate">{activeGuild?.name ?? "No Server"}</span>
-          {activeGuild && (
-            <div className="flex items-center gap-2">
-              <button onClick={createChannel} title="Create Channel" className="text-zinc-400 hover:text-zinc-100">
-                <Plus className="w-4 h-4" />
-              </button>
-              <button onClick={createInvite} title="Create Invite" className="text-zinc-400 hover:text-zinc-100">
-                <UserPlus className="w-4 h-4" />
-              </button>
-            </div>
-          )}
-        </div>
-        {inviteCode && (
-          <div className="mx-3 mt-2 rounded bg-indigo-950/60 border border-indigo-700/60 px-2.5 py-1.5 text-xs">
-            Invite code: <span className="font-mono font-semibold">{inviteCode}</span>
-          </div>
-        )}
-        <div className="flex-1 overflow-y-auto p-2 space-y-1">
-          {channels.map((ch) => (
+      {/* Columns 1 + 2: off-canvas drawer on mobile, static on md+ */}
+      <div
+        className={`fixed inset-y-0 left-0 z-40 flex w-[19rem] max-w-[90vw] transition-transform duration-150 motion-reduce:transition-none md:static md:z-auto md:w-auto md:max-w-none md:translate-x-0 ${
+          menuOpen ? "translate-x-0" : "-translate-x-full"
+        }`}
+      >
+        {/* Column 1: Guild Rail (lowest layer, darkest) */}
+        <nav aria-label="Servers" className="w-16 shrink-0 bg-zinc-950 border-r border-zinc-800 flex flex-col items-center py-3 gap-2 overflow-y-auto">
+          {guilds.map((g) => (
             <button
-              key={ch.id}
-              onClick={() => (ch.type === "TEXT" ? setActiveChannelId(ch.id) : joinVoice(ch.id))}
-              className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-sm ${
-                ch.id === activeChannelId ? "bg-zinc-800 text-white" : "text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200"
+              key={g.id}
+              onClick={() => setActiveGuildId(g.id)}
+              title={g.name}
+              aria-label={g.name}
+              aria-current={g.id === activeGuildId ? "true" : undefined}
+              className={`relative w-11 h-11 shrink-0 flex items-center justify-center text-sm font-semibold transition-colors ${focusRing} ${
+                g.id === activeGuildId
+                  ? "rounded-xl bg-indigo-600 text-white"
+                  : "rounded-2xl bg-zinc-800 text-zinc-300 hover:bg-zinc-700 hover:rounded-xl"
               }`}
             >
-              {ch.type === "TEXT" ? <Hash className="w-4 h-4 shrink-0" /> : <Headphones className="w-4 h-4 shrink-0 text-emerald-400" />}
-              <span className="truncate">{ch.name}</span>
+              {g.id === activeGuildId && <span className="absolute -left-3 h-6 w-1 rounded-r bg-white" aria-hidden="true" />}
+              {g.name.slice(0, 2).toUpperCase()}
             </button>
           ))}
-        </div>
+          <div className="w-8 border-t border-zinc-800 my-1" aria-hidden="true" />
+          <button
+            onClick={createGuild}
+            title="Create Server"
+            aria-label="Create Server"
+            className={`w-11 h-11 shrink-0 rounded-2xl bg-zinc-900 border border-zinc-800 hover:border-emerald-600 text-emerald-400 flex items-center justify-center ${focusRing}`}
+          >
+            <Plus className="w-5 h-5" />
+          </button>
+          <button
+            onClick={joinByInvite}
+            title="Join by Invite Code"
+            aria-label="Join by Invite Code"
+            className={`w-11 h-11 shrink-0 rounded-2xl bg-zinc-900 border border-zinc-800 hover:border-indigo-500 text-indigo-400 flex items-center justify-center ${focusRing}`}
+          >
+            <LogIn className="w-5 h-5" />
+          </button>
+        </nav>
 
-        {/* Sticky Voice & Connection Footer */}
-        <div className="border-t border-zinc-800/80 p-3 space-y-2 bg-zinc-950/60">
-          <div ref={audioContainerRef} className="hidden" />
-          {voiceError && (
-            <div className="text-[11px] text-red-300 bg-red-950/50 px-2 py-1 rounded break-words">
-              {voiceError}
+        {/* Column 2: Channels & Voice Bar (mid layer) */}
+        <aside className="w-60 shrink-0 bg-zinc-900 border-r border-zinc-800 flex flex-col">
+          <div className="h-12 px-4 border-b border-zinc-800 flex items-center justify-between gap-2">
+            <span className="font-semibold text-sm truncate">{activeGuild?.name ?? "No Server"}</span>
+            <div className="flex items-center gap-1 shrink-0">
+              {activeGuild && (
+                <>
+                  <button
+                    onClick={createInvite}
+                    title="Create Invite"
+                    aria-label="Create Invite"
+                    className={`p-1.5 rounded text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 ${focusRing}`}
+                  >
+                    <UserPlus className="w-4 h-4" />
+                  </button>
+                </>
+              )}
+              <button
+                onClick={() => setMenuOpen(false)}
+                aria-label="Close menu"
+                className={`p-1.5 rounded text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 md:hidden ${focusRing}`}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+          {inviteCode && (
+            <div className="mx-3 mt-2 rounded bg-indigo-950/60 border border-indigo-700/60 px-2.5 py-1.5 text-xs">
+              Invite code: <span className="font-mono font-semibold select-all">{inviteCode}</span>
             </div>
           )}
-          {showMicSettings && (
-            <div className="rounded-lg border border-zinc-800 bg-zinc-900 p-2.5 space-y-2 text-xs">
-              <div className="font-medium text-zinc-200">Mic Settings</div>
-              <select
-                value={selectedMicId}
-                onChange={(e) => switchMic(e.target.value)}
-                className="w-full rounded bg-zinc-950 border border-zinc-800 px-2 py-1 text-[11px]"
-              >
-                {mics.length === 0 ? (
-                  <option value="">Default Microphone</option>
-                ) : (
-                  mics.map((m) => (
-                    <option key={m.deviceId} value={m.deviceId}>
-                      {m.label || `Mic ${m.deviceId.slice(0, 6)}`}
-                    </option>
-                  ))
+
+          <div className="flex-1 overflow-y-auto px-2 py-3 space-y-4">
+            <section aria-label="Text channels">
+              <div className="flex items-center justify-between px-2 pb-1">
+                <h2 className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Text Channels</h2>
+                {activeGuild && (
+                  <button
+                    onClick={createChannel}
+                    title="Create Channel"
+                    aria-label="Create Channel"
+                    className={`p-0.5 rounded text-zinc-400 hover:text-zinc-100 ${focusRing}`}
+                  >
+                    <Plus className="w-4 h-4" />
+                  </button>
                 )}
-              </select>
-              <label className="flex items-center justify-between text-[11px] text-zinc-300">
-                <span>Noise Suppression</span>
-                <input
-                  type="checkbox"
-                  checked={noiseSuppression}
-                  onChange={(e) => setNoiseSuppression(e.target.checked)}
-                />
-              </label>
-              <label className="flex items-center justify-between text-[11px] text-zinc-300">
-                <span>Echo Cancellation</span>
-                <input
-                  type="checkbox"
-                  checked={echoCancellation}
-                  onChange={(e) => setEchoCancellation(e.target.checked)}
-                />
-              </label>
-              <div className="space-y-1">
-                <div className="text-[10px] text-zinc-400">Input Level</div>
-                <div className="h-1.5 w-full rounded bg-zinc-950 overflow-hidden">
-                  <div
-                    className="h-full bg-emerald-500 transition-all duration-75"
-                    style={{ width: `${micMuted ? 0 : micLevel}%` }}
-                  />
+              </div>
+              <div className="space-y-0.5">
+                {textChannels.map((ch) => (
+                  <button
+                    key={ch.id}
+                    onClick={() => selectTextChannel(ch.id)}
+                    aria-current={ch.id === activeChannelId ? "page" : undefined}
+                    className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-sm text-left ${focusRing} ${
+                      ch.id === activeChannelId
+                        ? "bg-zinc-800 text-white font-medium"
+                        : "text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-100"
+                    }`}
+                  >
+                    <Hash className="w-4 h-4 shrink-0" />
+                    <span className="truncate">{ch.name}</span>
+                  </button>
+                ))}
+                {textChannels.length === 0 && <p className="px-2.5 py-1 text-xs text-zinc-400">No text channels yet</p>}
+              </div>
+            </section>
+
+            {voiceChannels.length > 0 && (
+              <section aria-label="Voice channels">
+                <h2 className="px-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Voice Channels</h2>
+                <div className="space-y-0.5">
+                  {voiceChannels.map((ch) => {
+                    const joined = Boolean(voiceRoom) && voiceChannelId === ch.id;
+                    return (
+                      <button
+                        key={ch.id}
+                        onClick={() => {
+                          setVoiceChannelId(ch.id);
+                          joinVoice(ch.id);
+                        }}
+                        aria-pressed={joined}
+                        className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-sm text-left ${focusRing} ${
+                          joined
+                            ? "bg-emerald-950/50 text-emerald-300 font-medium"
+                            : "text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-100"
+                        }`}
+                      >
+                        <Volume2 className={`w-4 h-4 shrink-0 ${joined ? "text-emerald-400" : ""}`} />
+                        <span className="truncate">{ch.name}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
+          </div>
+
+          {/* Sticky Voice & Account Footer */}
+          <div className="border-t border-zinc-800 bg-zinc-950">
+            <div ref={audioContainerRef} className="hidden" />
+            {voiceError && (
+              <div role="alert" className="mx-2 mt-2 text-[11px] text-red-200 bg-red-950/60 border border-red-900 px-2 py-1 rounded break-words">
+                {voiceError}
+              </div>
+            )}
+            {showMicSettings && (
+              <div className="m-2 rounded-lg border border-zinc-800 bg-zinc-900 p-2.5 space-y-2 text-xs">
+                <div className="font-medium text-zinc-200">Mic Settings</div>
+                <select
+                  value={selectedMicId}
+                  onChange={(e) => switchMic(e.target.value)}
+                  aria-label="Microphone"
+                  className="w-full rounded bg-zinc-950 border border-zinc-800 px-2 py-1 text-[11px]"
+                >
+                  {mics.length === 0 ? (
+                    <option value="">Default Microphone</option>
+                  ) : (
+                    mics.map((m) => (
+                      <option key={m.deviceId} value={m.deviceId}>
+                        {m.label || `Mic ${m.deviceId.slice(0, 6)}`}
+                      </option>
+                    ))
+                  )}
+                </select>
+                <label className="flex items-center justify-between text-[11px] text-zinc-300">
+                  <span>Noise Suppression</span>
+                  <input type="checkbox" checked={noiseSuppression} onChange={(e) => setNoiseSuppression(e.target.checked)} />
+                </label>
+                <label className="flex items-center justify-between text-[11px] text-zinc-300">
+                  <span>Echo Cancellation</span>
+                  <input type="checkbox" checked={echoCancellation} onChange={(e) => setEchoCancellation(e.target.checked)} />
+                </label>
+                <div className="space-y-1">
+                  <div className="text-[10px] text-zinc-400">Input Level</div>
+                  <div className="h-1.5 w-full rounded bg-zinc-950 overflow-hidden">
+                    <div className="h-full bg-emerald-500 transition-all duration-75" style={{ width: `${micMuted ? 0 : micLevel}%` }} />
+                  </div>
                 </div>
               </div>
-            </div>
-          )}
-          {voiceRoom && (
-            <div className="flex items-center justify-between gap-1 text-xs text-emerald-400 bg-emerald-950/40 px-2 py-1 rounded">
-              <span className="truncate">Voice: {voiceRoom.slice(0, 12)}...</span>
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  onClick={toggleMute}
-                  title={micMuted ? "Unmute" : "Mute"}
-                  className={micMuted ? "text-red-400 hover:text-red-300" : "text-emerald-300 hover:text-white"}
-                >
-                  {micMuted ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
-                </button>
-                <button onClick={leaveVoice} className="text-zinc-400 hover:text-white">Leave</button>
+            )}
+            {voiceRoom && (
+              <div className="m-2 rounded-lg border border-emerald-900/70 bg-emerald-950/40 px-2.5 py-2">
+                <div className="flex items-center gap-2">
+                  <span className="relative flex h-2 w-2 shrink-0" aria-hidden="true">
+                    <span className="absolute inline-flex h-full w-full rounded-full bg-emerald-400" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="text-xs font-semibold text-emerald-300">Voice Connected</div>
+                    <div className="text-[11px] text-zinc-400 truncate">{voiceChannelName}</div>
+                  </div>
+                  <button
+                    onClick={toggleMute}
+                    title={micMuted ? "Unmute" : "Mute"}
+                    aria-label={micMuted ? "Unmute microphone" : "Mute microphone"}
+                    aria-pressed={micMuted}
+                    className={`p-1.5 rounded ${focusRing} ${
+                      micMuted ? "bg-red-950/70 text-red-300 hover:bg-red-900/70" : "text-emerald-300 hover:bg-emerald-900/50"
+                    }`}
+                  >
+                    {micMuted ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+                  </button>
+                  <button
+                    onClick={leaveVoice}
+                    title="Disconnect"
+                    aria-label="Disconnect from voice"
+                    className={`p-1.5 rounded text-zinc-300 hover:bg-red-950/70 hover:text-red-300 ${focusRing}`}
+                  >
+                    <PhoneOff className="w-4 h-4" />
+                  </button>
+                </div>
+                <div className="mt-2 h-1 w-full rounded bg-zinc-950 overflow-hidden" aria-hidden="true">
+                  <div className="h-full bg-emerald-500" style={{ width: `${micMuted ? 0 : micLevel}%` }} />
+                </div>
               </div>
-            </div>
-          )}
-          <div className="flex items-center justify-between text-xs">
-            <div className="flex items-center gap-1.5">
-              {wsConnected ? <Wifi className="w-3.5 h-3.5 text-emerald-400" /> : <WifiOff className="w-3.5 h-3.5 text-amber-400" />}
-              <span className="font-medium truncate">{user.username}</span>
-            </div>
-            <div className="flex items-center gap-2">
+            )}
+            <div className="flex items-center gap-2 px-3 py-2.5">
+              <div className="w-8 h-8 shrink-0 rounded-full bg-indigo-700 flex items-center justify-center text-xs font-semibold" aria-hidden="true">
+                {user.username.slice(0, 2).toUpperCase()}
+              </div>
+              <span className="flex-1 min-w-0 truncate text-sm font-medium">{user.username}</span>
               <button
                 onClick={() => {
                   loadMics();
                   setShowMicSettings((v) => !v);
                 }}
                 title="Mic Settings"
-                className="text-zinc-400 hover:text-zinc-100"
+                aria-label="Mic Settings"
+                aria-expanded={showMicSettings}
+                className={`p-1.5 rounded text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 ${focusRing}`}
               >
                 <Settings className="w-4 h-4" />
               </button>
-              <button onClick={logout} title="Logout" className="text-zinc-400 hover:text-red-400">
+              <button
+                onClick={logout}
+                title="Logout"
+                aria-label="Logout"
+                className={`p-1.5 rounded text-zinc-400 hover:text-red-400 hover:bg-zinc-800 ${focusRing}`}
+              >
                 <LogOut className="w-4 h-4" />
               </button>
             </div>
           </div>
-        </div>
-      </aside>
+        </aside>
+      </div>
 
-      {/* Column 3: Main Chat Stage */}
-      <main className="flex-1 flex flex-col min-w-0">
-        <header className="h-12 px-4 border-b border-zinc-800/80 flex items-center gap-2">
-          <Hash className="w-4 h-4 text-zinc-400" />
-          <span className="font-semibold text-sm">{activeChannel?.name ?? "Select a channel"}</span>
+      {/* Column 3: Main Chat Stage (brightest reading surface) */}
+      <main className="flex-1 flex flex-col min-w-0 bg-zinc-950">
+        <header className="h-12 shrink-0 px-3 md:px-4 border-b border-zinc-800 flex items-center gap-2">
+          <button
+            onClick={() => setMenuOpen(true)}
+            aria-label="Open menu"
+            className={`p-1.5 -ml-1 rounded text-zinc-300 hover:bg-zinc-800 md:hidden ${focusRing}`}
+          >
+            <Menu className="w-5 h-5" />
+          </button>
+          <Hash className="w-4 h-4 text-zinc-400 shrink-0" aria-hidden="true" />
+          <h1 className="font-semibold text-sm truncate">{activeChannel?.name ?? "Select a channel"}</h1>
+          <div className="ml-auto flex items-center gap-2 shrink-0">
+            {voiceRoom && (
+              <div className="md:hidden flex items-center gap-1 rounded-full border border-emerald-900/70 bg-emerald-950/50 pl-2.5 pr-1 py-0.5 text-[11px] text-emerald-300">
+                <span>Voice</span>
+                <button
+                  onClick={toggleMute}
+                  aria-label={micMuted ? "Unmute microphone" : "Mute microphone"}
+                  className={`p-1 rounded-full ${focusRing} ${micMuted ? "text-red-300" : "text-emerald-300"}`}
+                >
+                  {micMuted ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
+                </button>
+                <button onClick={leaveVoice} aria-label="Disconnect from voice" className={`p-1 rounded-full text-zinc-300 ${focusRing}`}>
+                  <PhoneOff className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+            <div
+              role="status"
+              aria-live="polite"
+              className={`flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
+                wsConnected
+                  ? "border-emerald-900/70 bg-emerald-950/40 text-emerald-300"
+                  : "border-amber-900/70 bg-amber-950/40 text-amber-300"
+              }`}
+            >
+              {wsConnected ? <Wifi className="w-3 h-3" aria-hidden="true" /> : <WifiOff className="w-3 h-3" aria-hidden="true" />}
+              <span>{wsConnected ? "Connected" : "Offline"}</span>
+            </div>
+          </div>
         </header>
 
-        <div className="flex-1 overflow-y-auto p-4 space-y-3">
-          {messages.map((m) => (
-            <div key={m.id} className="text-sm">
-              <div className="flex items-baseline gap-2">
-                <span className="font-medium text-indigo-400">{m.author_id.slice(0, 8)}</span>
-                <span className="text-[11px] text-zinc-500">#{m.seq}</span>
+        <div role="log" aria-live="polite" aria-label="Messages" className="flex-1 overflow-y-auto py-4">
+          <div className="mx-auto w-full max-w-3xl px-3 md:px-4">
+            {messages.length === 0 && (
+              <div className="py-16 text-center text-sm text-zinc-400">
+                {activeChannel ? `This is the start of #${activeChannel.name}. Say hello!` : "Create or select a channel to start chatting."}
               </div>
-              <p className="text-zinc-200 break-words">{m.content}</p>
-            </div>
-          ))}
-          <div ref={bottomRef} />
+            )}
+            {messages.map((m, i) => {
+              const prev = messages[i - 1];
+              const grouped = isGrouped(prev, m);
+              const newDay = !prev || dayKey(prev.created_at) !== dayKey(m.created_at);
+              const name = authorName(m.author_id);
+              return (
+                <div key={m.id}>
+                  {newDay && (
+                    <div className="flex items-center gap-3 my-4 text-[11px] text-zinc-400" role="separator">
+                      <div className="flex-1 border-t border-zinc-800" />
+                      <span>{formatDay(m.created_at)}</span>
+                      <div className="flex-1 border-t border-zinc-800" />
+                    </div>
+                  )}
+                  <div className={`group flex gap-3 rounded px-2 -mx-2 hover:bg-zinc-900/60 ${grouped && !newDay ? "py-0.5" : "pt-2 pb-0.5"}`}>
+                    {grouped && !newDay ? (
+                      <div className="w-9 shrink-0 pt-0.5 text-right text-[10px] leading-5 text-transparent group-hover:text-zinc-400" aria-hidden="true">
+                        {formatTime(m.created_at)}
+                      </div>
+                    ) : (
+                      <div
+                        className={`w-9 h-9 shrink-0 rounded-full flex items-center justify-center text-xs font-semibold text-white ${avatarColor(m.author_id)}`}
+                        aria-hidden="true"
+                      >
+                        {name.slice(0, 2).toUpperCase()}
+                      </div>
+                    )}
+                    <div className="min-w-0 flex-1">
+                      {!(grouped && !newDay) && (
+                        <div className="flex items-baseline gap-2">
+                          <span className="text-sm font-semibold text-zinc-100">{name}</span>
+                          <time dateTime={m.created_at} className="text-[11px] text-zinc-400">
+                            {formatTime(m.created_at)}
+                          </time>
+                        </div>
+                      )}
+                      <p className="text-sm leading-6 text-zinc-200 whitespace-pre-wrap break-words">{m.content}</p>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+            <div ref={bottomRef} />
+          </div>
         </div>
 
-        <form onSubmit={sendMessage} className="p-3 border-t border-zinc-800/80 flex gap-2">
-          <input
-            type="text"
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            placeholder={activeChannel ? `Message #${activeChannel.name}` : "Create or select a channel"}
-            disabled={!activeChannel}
-            className="flex-1 rounded-lg bg-zinc-900 border border-zinc-800 px-3 py-2 text-sm outline-none focus:border-indigo-500 disabled:opacity-50"
-          />
-          <button
-            type="submit"
-            disabled={!activeChannel || !draft.trim()}
-            className="rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 px-4 py-2 flex items-center gap-1.5 text-sm font-medium"
-          >
-            <Send className="w-4 h-4" />
-          </button>
+        <form onSubmit={sendMessage} className="shrink-0 px-3 md:px-4 pb-3 pt-2">
+          <div className="mx-auto w-full max-w-3xl flex gap-2">
+            <input
+              type="text"
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              placeholder={activeChannel ? `Message #${activeChannel.name}` : "Create or select a channel"}
+              aria-label="Message"
+              disabled={!activeChannel}
+              className="flex-1 min-w-0 rounded-lg bg-zinc-900 border border-zinc-700 px-3 py-2.5 text-sm outline-none placeholder:text-zinc-500 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 disabled:opacity-50"
+            />
+            <button
+              type="submit"
+              disabled={!activeChannel || !draft.trim()}
+              aria-label="Send message"
+              className={`rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 px-4 py-2 flex items-center gap-1.5 text-sm font-medium ${focusRing}`}
+            >
+              <Send className="w-4 h-4" />
+            </button>
+          </div>
         </form>
       </main>
     </div>
