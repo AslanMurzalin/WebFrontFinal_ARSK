@@ -1,5 +1,6 @@
 from contextlib import asynccontextmanager
 from collections.abc import AsyncIterator
+import logging
 
 from fastapi import FastAPI, Response, status
 from fastapi.middleware.cors import CORSMiddleware
@@ -10,33 +11,25 @@ from sqlalchemy.ext.asyncio import create_async_engine
 
 from webfront.auth import router as auth_router
 from webfront.config import settings
-from webfront.db import Base, engine
 from webfront.guilds import router as guilds_router
 from webfront.integrations import router as integrations_router
 from webfront.messages import router as messages_router
 from webfront.storage import ensure_bucket_ready
 from webfront.ws import broadcaster, router as ws_router
 
+logger = logging.getLogger(__name__)
+
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
-    """Ensure DB tables and S3 bucket exist on startup in dev/local environments."""
+    """Start shared services; apply database migrations before starting the API."""
     await broadcaster.start()
     _app.state.rate_limit_redis = broadcaster.redis_client
     try:
         try:
-            async with engine.begin() as conn:
-                await conn.run_sync(Base.metadata.create_all)
-                if conn.dialect.name == "postgresql":
-                    await conn.execute(
-                        text("ALTER TABLE guilds ADD COLUMN IF NOT EXISTS voice_node_url TEXT")
-                    )
-        except Exception:
-            pass
-        try:
             ensure_bucket_ready()
         except Exception:
-            pass
+            logger.exception("Object storage is unavailable; uploads may fail")
         yield
     finally:
         _app.state.rate_limit_redis = None
