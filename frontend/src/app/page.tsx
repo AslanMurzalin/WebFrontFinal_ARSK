@@ -100,7 +100,29 @@ export default function HomePage() {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
-  async function apiFetch<T>(path: string, init?: RequestInit, authToken = token): Promise<T> {
+  async function refreshSession(): Promise<string | null> {
+    const refreshToken = localStorage.getItem("qazcord_refresh");
+    if (!refreshToken) return null;
+    try {
+      const res = await fetch(`${API_URL}/api/v1/auth/refresh`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ refresh_token: refreshToken }),
+      });
+      if (!res.ok) return null;
+      const data: { access_token: string; refresh_token?: string; user: User } = await res.json();
+      setToken(data.access_token);
+      setUser(data.user);
+      localStorage.setItem("qazcord_token", data.access_token);
+      if (data.refresh_token) localStorage.setItem("qazcord_refresh", data.refresh_token);
+      localStorage.setItem("qazcord_user", JSON.stringify(data.user));
+      return data.access_token;
+    } catch {
+      return null;
+    }
+  }
+
+  async function apiFetch<T>(path: string, init?: RequestInit, authToken = token, retry = true): Promise<T> {
     const res = await fetch(`${API_URL}${path}`, {
       ...init,
       headers: {
@@ -109,6 +131,12 @@ export default function HomePage() {
         ...(init?.headers ?? {}),
       },
     });
+    if (res.status === 401 && authToken && retry && !path.startsWith("/api/v1/auth/")) {
+      const newToken = await refreshSession();
+      if (newToken) return apiFetch<T>(path, init, newToken, false);
+      logout();
+      throw new Error("Session expired");
+    }
     if (!res.ok) {
       const err = await res.json().catch(() => ({ detail: res.statusText }));
       const msg = Array.isArray(err.detail)
@@ -131,13 +159,14 @@ export default function HomePage() {
         authMode === "register"
           ? { email, username, display_name: username, password }
           : { email, password };
-      const data = await apiFetch<{ access_token: string; user: User }>(endpoint, {
+      const data = await apiFetch<{ access_token: string; refresh_token?: string; user: User }>(endpoint, {
         method: "POST",
         body: JSON.stringify(body),
       });
       setToken(data.access_token);
       setUser(data.user);
       localStorage.setItem("qazcord_token", data.access_token);
+      if (data.refresh_token) localStorage.setItem("qazcord_refresh", data.refresh_token);
       localStorage.setItem("qazcord_user", JSON.stringify(data.user));
     } catch (err) {
       setAuthError(err instanceof Error ? err.message : "Auth failed");
@@ -146,10 +175,12 @@ export default function HomePage() {
 
   useEffect(() => {
     if (!token) return;
-    apiFetch<Guild[]>("/api/v1/guilds").then((list) => {
-      setGuilds(list);
-      if (list.length > 0) setActiveGuildId(list[0].id);
-    });
+    apiFetch<Guild[]>("/api/v1/guilds")
+      .then((list) => {
+        setGuilds(list);
+        if (list.length > 0) setActiveGuildId(list[0].id);
+      })
+      .catch(() => {});
 
     const ws = new WebSocket(WS_URL);
     wsRef.current = ws;
@@ -167,16 +198,20 @@ export default function HomePage() {
 
   useEffect(() => {
     if (!token || !activeGuildId) return;
-    apiFetch<Channel[]>(`/api/v1/guilds/${activeGuildId}/channels`).then((list) => {
-      setChannels(list);
-      const firstText = list.find((c) => c.type === "TEXT");
-      setActiveChannelId(firstText?.id ?? null);
-    });
+    apiFetch<Channel[]>(`/api/v1/guilds/${activeGuildId}/channels`)
+      .then((list) => {
+        setChannels(list);
+        const firstText = list.find((c) => c.type === "TEXT");
+        setActiveChannelId(firstText?.id ?? null);
+      })
+      .catch(() => {});
   }, [token, activeGuildId]);
 
   useEffect(() => {
     if (!token || !activeChannelId) return;
-    apiFetch<Message[]>(`/api/v1/channels/${activeChannelId}/messages?limit=50`).then(setMessages);
+    apiFetch<Message[]>(`/api/v1/channels/${activeChannelId}/messages?limit=50`)
+      .then(setMessages)
+      .catch(() => {});
   }, [token, activeChannelId]);
 
   async function createGuild() {
@@ -218,6 +253,7 @@ export default function HomePage() {
 
   function logout() {
     localStorage.removeItem("qazcord_token");
+    localStorage.removeItem("qazcord_refresh");
     localStorage.removeItem("qazcord_user");
     setToken(null);
     setUser(null);

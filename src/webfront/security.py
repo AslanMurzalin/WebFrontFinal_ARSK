@@ -10,7 +10,7 @@ import jwt
 from webfront.config import settings
 
 _ph = PasswordHasher()
-ACCESS_TOKEN_TTL_SECONDS = 900  # 15 minutes
+ACCESS_TOKEN_TTL_SECONDS = 86400  # 24 hours
 REFRESH_TOKEN_TTL_DAYS = 14
 
 
