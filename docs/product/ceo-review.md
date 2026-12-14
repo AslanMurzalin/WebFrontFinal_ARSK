@@ -2,8 +2,9 @@
 
 **Date:** 2026-12-10  
 **Skill:** `gstack/plan-ceo-review`  
-**Mode:** Hold Scope + Selective Differentiation  
-**Input:** [office-hours.md](./office-hours.md)
+**Mode:** Hold Scope + Selective Differentiation (Track B — Team Chat & Voice Hub)  
+**Input:** [office-hours.md](./office-hours.md)  
+**Benchmark & Track B Conflict:** [competitors-and-track.md](./competitors-and-track.md)
 
 ---
 

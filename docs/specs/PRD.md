@@ -28,58 +28,71 @@ A **lightweight, always-available community & voice hub** designed as a fast, lo
 
 ## 3. Functional Requirements & Acceptance Criteria
 
-### FR-1: Authentication & Session Management
-- Users can register with email + username + password (Argon2id), log in, refresh tokens via HttpOnly cookie/rotating refresh token, and log out.
-- **AC-1.1:** Given valid credentials, `POST /api/v1/auth/login` returns a 15-min JWT access token and sets/rotates a revocable refresh token.
-- **AC-1.2:** Given a revoked or expired refresh token, `POST /api/v1/auth/refresh` returns `401 Unauthorized`.
+### FR-1: Authentication & Session Management — `partial`
+- Users can register with email + username + password (Argon2id), log in, refresh tokens via HttpOnly cookie/rotating refresh token, and log out. (`done` in `src/webfront/auth.py`, `src/webfront/security.py`)
+- **AC-1.1 (`partial`):** Given valid credentials, `POST /api/v1/auth/login` returns a JWT access token and sets/rotates a revocable refresh token. **Discrepancy:** PRD specifies 15-min TTL, while `src/webfront/security.py` currently sets `ACCESS_TOKEN_TTL_SECONDS = 86400` (24 hours).
+- **AC-1.2 (`done`):** Given a revoked or expired refresh token, `POST /api/v1/auth/refresh` returns `401 Unauthorized`.
 
-### FR-2: Guilds, RBAC & Atomic Invites
-- Users can create a Guild (automatically assigned `OWNER` + default `#general` text channel + `Lounge` voice channel).
-- `OWNER` and `MODERATOR` can generate invite codes with optional `max_uses` and `expires_at`.
-- **AC-2.1:** Given an invite with `max_uses=1`, two concurrent `POST /api/v1/invites/{code}/join` requests result in exactly one `200 OK` and one `409 Conflict` / `410 Gone`.
-- **AC-2.2:** Given a `MEMBER` user attempting to delete a channel or kick a user, the API returns `403 Forbidden`.
+### FR-2: Guilds, RBAC & Atomic Invites — `done`
+- Users can create a Guild (automatically assigned `OWNER` + default `#general` text channel + `Lounge` voice channel). (`done` in `src/webfront/guilds.py`)
+- `OWNER` and `MODERATOR` can generate invite codes with optional `max_uses` and `expires_at`. (`done`)
+- **AC-2.1 (`done`):** Given an invite with `max_uses=1`, two concurrent `POST /api/v1/invites/{code}/join` requests result in exactly one `200 OK` and one `409 Conflict` / `410 Gone`.
+- **AC-2.2 (`done`):** Given a `MEMBER` user attempting to delete a channel or kick a user, the API returns `403 Forbidden`.
 
-### FR-3: Text Channels, Real-Time Messaging & Backfill
-- Users can create/list channels (`TEXT` or `VOICE`) within a Guild.
-- Messages are sent via REST (`POST /api/v1/channels/{id}/messages`) with a `client_nonce` (UUIDv7) and broadcast in real time over WebSocket via Redis Pub/Sub.
-- **AC-3.1:** Given the same `(channel_id, author_id, client_nonce)` sent twice due to network retry, the server persists only one message and returns the existing record (`200`/`201` idempotent).
-- **AC-3.2:** Given a client that disconnects at `seq=42` and reconnects when channel `seq=47`, calling `GET /api/v1/channels/{id}/messages?after_seq=42` returns messages `43..47` in order with zero gaps.
-- **AC-3.3:** Users can add/remove Unicode emoji reactions on messages.
+### FR-3: Text Channels, Real-Time Messaging & Backfill — `partial`
+- Users can create/list channels (`TEXT` or `VOICE`) within a Guild. (`done` in `src/webfront/guilds.py`)
+- Messages are sent via REST (`POST /api/v1/channels/{id}/messages`) with a `client_nonce` (UUID) and broadcast in real time over WebSocket via Redis Pub/Sub. (`done` in `src/webfront/messages.py`, `src/webfront/ws.py`)
+- **AC-3.1 (`done`):** Given the same `(channel_id, author_id, client_nonce)` sent twice due to network retry, the server persists only one message and returns the existing record (`200`/`201` idempotent).
+- **AC-3.2 (`done`):** Given a client that disconnects at `seq=42` and reconnects when channel `seq=47`, calling `GET /api/v1/channels/{id}/messages?after_seq=42` returns messages `43..47` in order with zero gaps.
+- **AC-3.3 (`not started`):** Users can add/remove Unicode emoji reactions on messages. (`message_reactions` table/endpoints are not yet implemented in `src/webfront/models.py` or `messages.py`).
 
-### FR-4: Media Attachments (S3 / Cloudflare R2)
-- Users can request a presigned upload URL (`POST /api/v1/uploads/presign`) for allowlisted MIME types (`image/png`, `image/jpeg`, `image/webp`, `image/gif`, `application/pdf`, `text/plain`) up to 10MB, upload directly to R2/S3, and attach the `attachment_id` to a message.
-- **AC-4.1:** Given a disallowed MIME type or size > 10MB, `POST /api/v1/uploads/presign` returns `422 Unprocessable Entity`.
+### FR-4: Media Attachments (S3 / Cloudflare R2) — `done`
+- Users can request a presigned upload URL (`POST /api/v1/uploads/presign`) for allowlisted MIME types (`image/png`, `image/jpeg`, `image/webp`, `image/gif`, `application/pdf`, `text/plain`) up to 10MB, upload directly to R2/S3, and attach the `attachment_id` to a message. (`done` in `src/webfront/integrations.py`, `src/webfront/storage.py`)
+- **AC-4.1 (`done`):** Given a disallowed MIME type or size > 10MB, `POST /api/v1/uploads/presign` returns `422 Unprocessable Entity`.
 
-### FR-5: 1-Click Voice Channels (LiveKit)
-- Guild members can join a `VOICE` channel by requesting a short-lived LiveKit room token (`POST /api/v1/channels/{id}/voice/token`).
-- LiveKit webhooks update active voice participants in Redis and broadcast `voice.state_updated` over WebSocket to all Guild members.
-- **AC-5.1:** Given a valid guild member, `POST /api/v1/channels/{id}/voice/token` returns a LiveKit JWT scoped to that channel room with `canPublish=true`, `canSubscribe=true`.
-- **AC-5.2:** Given a LiveKit webhook with an invalid signature, `POST /api/v1/webhooks/livekit` returns `401 Unauthorized`.
+### FR-5: 1-Click Voice Channels (LiveKit) — `partial`
+- Guild members can join a `VOICE` channel by requesting a short-lived LiveKit room token (`POST /api/v1/channels/{id}/voice/token`), with optional per-guild `voice_node_url` (`PATCH /api/v1/guilds/{id}/voice-node`). (`done` in `src/webfront/integrations.py`, `src/webfront/guilds.py`)
+- LiveKit webhooks update active voice participants in Redis and broadcast `voice.state_updated` over WebSocket to all Guild members. (`partial`: webhook signature check is `done`, Redis participant state + WS broadcast is `partial`)
+- **AC-5.1 (`done`):** Given a valid guild member, `POST /api/v1/channels/{id}/voice/token` returns a LiveKit JWT scoped to that channel room with `canPublish=true`, `canSubscribe=true`.
+- **AC-5.2 (`done`):** Given a LiveKit webhook with an invalid signature, `POST /api/v1/webhooks/livekit` returns `401 Unauthorized`.
 
-### FR-6: Telegram Notification Bridge
-- Users can generate a one-time link code (`POST /api/v1/integrations/telegram/link`) and send `/start <code>` to the Telegram bot to bind their `telegram_chat_id`.
-- Offline `@mentions` enqueue an async job that delivers a Telegram message with a deep-link to the channel.
-- **AC-6.1:** Telegram delivery failures (`429`/`5xx`) retry asynchronously with exponential backoff + jitter and never block `POST /messages`.
+### FR-6: Telegram Notification Bridge — `partial`
+- Users can generate a one-time link code (`POST /api/v1/integrations/telegram/link`) and send `/start <code>` to the Telegram bot to bind their `telegram_chat_id`. (`partial`: `src/webfront/integrations.py` uses in-memory `_tg_link_codes`; `telegram_links` ORM table is `not started`)
+- Offline `@mentions` enqueue an async job that delivers a Telegram message with a deep-link to the channel. (`not started`)
+- **AC-6.1 (`not started`):** Telegram delivery failures (`429`/`5xx`) retry asynchronously with exponential backoff + jitter and never block `POST /messages`.
 
 ---
 
 ## 4. Non-Functional Requirements (V1 Targets)
 
-| Metric | Target |
-|--------|--------|
-| Frontend LCP | `< 1.5s` |
-| Frontend INP | `< 100ms` |
-| WS Message Fan-out Latency (p95) | `< 150ms` |
-| API Availability | `99.9%` with graceful degradation if LiveKit/R2/Telegram is degraded |
-| Security | TLS 1.2/1.3 everywhere, Argon2id, JWT + rotating refresh, per-IP/user rate limits, zero PII/secrets in logs |
-| Observability | End-to-end `trace_id` across Next.js -> FastAPI -> Redis -> Postgres |
+| Metric | Target | Status |
+|--------|--------|--------|
+| Frontend LCP | `< 1.5s` | `not started` (not yet measured in load/E2E suite) |
+| Frontend INP | `< 100ms` | `not started` (not yet measured in load/E2E suite) |
+| WS Message Fan-out Latency (p95) | `< 150ms` | `partial` (Redis Pub/Sub fan-out implemented; p95 load benchmark pending) |
+| API Availability | `99.9%` with graceful degradation if LiveKit/R2/Telegram is degraded | `partial` (graceful degradation in `/readyz` and WS; prod deployment pending) |
+| Security | TLS 1.2/1.3 everywhere, Argon2id, JWT + rotating refresh, per-IP/user rate limits, zero PII/secrets in logs | `partial` (Argon2id, JWT/refresh, rate limits, `gitleaks` are `done`; TLS/ingress is `not started`) |
+| Observability | End-to-end `trace_id` across Next.js -> FastAPI -> Redis -> Postgres | `not started` |
 
 ---
 
 ## 5. Explicit V1 Non-Goals (Cut per CEO Review)
-- 1:1 Direct Messages & Group DMs
-- Threaded replies & Forum channels
-- Custom emoji/sticker packs & Nitro-style themes
-- 40-flag granular role permission bitmasks
-- Third-party Bot SDK / OAuth2 app marketplace
-- Multi-stream (>4) video grids
+- 1:1 Direct Messages & Group DMs (`not started` — cut from V1)
+- Threaded replies & Forum channels (`not started` — cut from V1; see Track B conflict in [competitors-and-track.md](../product/competitors-and-track.md))
+- Custom emoji/sticker packs & Nitro-style themes (`not started` — cut from V1)
+- 40-flag granular role permission bitmasks (`not started` — cut from V1; 3-tier RBAC `done`)
+- Third-party Bot SDK / OAuth2 app marketplace (`not started` — cut from V1; see Track B conflict)
+- Multi-stream (>4) video grids (`not started` — cut from V1; 1 screen share `done`)
+
+---
+
+## 6. Spec vs Code Discrepancies (Observed 2026-12-15)
+
+| Item | Spec (`PRD` / `DATA_MODEL` / `ARCHITECTURE`) | Actual Code (`src/webfront/`) |
+|---|---|---|
+| Access token TTL | 15 minutes (`PRD.md` AC-1.1) | `ACCESS_TOKEN_TTL_SECONDS = 86400` (24h in `src/webfront/security.py`) |
+| `guilds.voice_node_url` | Missing from `DATA_MODEL.md` (added to `DATA_MODEL.md` sync note) | Present in `src/webfront/models.py`, migration `b402d57c91a3`, and `openapi.yaml` |
+| `message_reactions` | Specified in `PRD.md` AC-3.3 & `DATA_MODEL.md` | Not implemented in `src/webfront/models.py` or `messages.py` |
+| `telegram_links` | Specified as DB table in `DATA_MODEL.md` | Not in `models.py`; `integrations.py` uses in-memory `_tg_link_codes` |
+| `messages.edited_at`, `deleted_at` | Specified in `DATA_MODEL.md` | Not present in `src/webfront/models.py` |
+| OpenTelemetry (`trace_id`) & PgBouncer | Specified in `PRD.md` & `ARCHITECTURE.md` | Not yet configured in `src/webfront/` or `docker-compose.yml` |

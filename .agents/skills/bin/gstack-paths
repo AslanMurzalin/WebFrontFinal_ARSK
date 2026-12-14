@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+set -euo pipefail
+GSTACK_STATE_ROOT="${HOME}/.gstack"
+mkdir -p "${GSTACK_STATE_ROOT}"
+if [ "${1:-}" = "--get" ] && [ "${2:-}" = "GSTACK_STATE_ROOT" ]; then
+  printf '%s\n' "${GSTACK_STATE_ROOT}"
+else
+  printf 'GSTACK_STATE_ROOT=%s\n' "${GSTACK_STATE_ROOT}"
+fi

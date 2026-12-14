@@ -387,6 +387,12 @@ paths:
     post:
       tags: [Voice]
       summary: Receive signed LiveKit room/participant webhooks
+      parameters:
+        - name: authorization
+          in: header
+          required: false
+          schema:
+            type: string
       responses:
         "200":
           description: Processed
@@ -410,6 +416,12 @@ paths:
     post:
       tags: [Integrations]
       summary: Receive Telegram Bot updates (account link + Phone-to-Dev)
+      parameters:
+        - name: x-telegram-bot-api-secret-token
+          in: header
+          required: false
+          schema:
+            type: string
       responses:
         "200":
           description: Accepted
@@ -586,6 +598,8 @@ components:
           format: uuid
         icon_url:
           type: [string, "null"]
+        voice_node_url:
+          type: [string, "null"]
         created_at:
           type: string
           format: date-time
@@ -735,10 +749,6 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Attachment"
-        reactions:
-          type: array
-          items:
-            $ref: "#/components/schemas/ReactionCount"
         created_at:
           type: string
           format: date-time

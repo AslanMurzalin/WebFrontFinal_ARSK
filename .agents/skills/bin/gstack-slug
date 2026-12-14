@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+set -euo pipefail
+git rev-parse --abbrev-ref HEAD 2>/dev/null | tr '/' '-' || echo "main"
