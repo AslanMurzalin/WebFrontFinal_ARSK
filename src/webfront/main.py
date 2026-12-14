@@ -2,15 +2,13 @@ from contextlib import asynccontextmanager
 from collections.abc import AsyncIterator
 import logging
 
-from fastapi import FastAPI, Response, status
+from fastapi import FastAPI, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import PlainTextResponse
-from redis.asyncio import from_url as redis_from_url
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import create_async_engine
 
 from webfront.auth import router as auth_router
-from webfront.config import settings
+from webfront.db import engine
 from webfront.guilds import router as guilds_router
 from webfront.integrations import router as integrations_router
 from webfront.messages import router as messages_router
@@ -69,10 +67,12 @@ async def metrics() -> str:
 
 
 @app.get("/api/v1/readyz")
-async def readyz(response: Response) -> dict[str, str]:
+async def readyz(request: Request, response: Response) -> dict[str, str]:
     """Readiness probe verifying PostgreSQL and Redis connectivity."""
-    engine = create_async_engine(settings.database_url, pool_pre_ping=True)
-    redis_client = redis_from_url(settings.redis_url)
+    redis_client = getattr(request.app.state, "rate_limit_redis", None) or broadcaster.redis_client
+    if redis_client is None:
+        response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+        return {"status": "degraded"}
     try:
         async with engine.connect() as conn:
             await conn.execute(text("SELECT 1"))
@@ -81,6 +81,3 @@ async def readyz(response: Response) -> dict[str, str]:
     except Exception:
         response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
         return {"status": "degraded"}
-    finally:
-        await redis_client.aclose()
-        await engine.dispose()
