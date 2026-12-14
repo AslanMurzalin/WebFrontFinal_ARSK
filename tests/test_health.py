@@ -107,3 +107,45 @@ def test_readyz_ok_and_degraded_without_creating_new_clients(monkeypatch) -> Non
         assert no_redis.json() == {"status": "degraded"}
     finally:
         app.state.rate_limit_redis = None
+
+
+def test_cors_allows_configured_kz_origins_and_rejects_untrusted_and_wildcard() -> None:
+    import pytest
+    from fastapi import FastAPI
+    from webfront.config import Settings
+    from webfront.main import configure_cors
+
+    kz_settings = Settings(cors_origins="https://app.qazcord.kz, https://dev.qazcord.kz")
+    test_app = FastAPI()
+
+    @test_app.get("/ping")
+    async def ping() -> dict[str, str]:
+        return {"ok": "1"}
+
+    configure_cors(test_app, kz_settings.parsed_cors_origins())
+    client = TestClient(test_app)
+
+    allowed = client.options(
+        "/ping",
+        headers={
+            "Origin": "https://app.qazcord.kz",
+            "Access-Control-Request-Method": "GET",
+        },
+    )
+    assert allowed.status_code == 200
+    assert allowed.headers["access-control-allow-origin"] == "https://app.qazcord.kz"
+
+    rejected = client.options(
+        "/ping",
+        headers={
+            "Origin": "https://evil.example.com",
+            "Access-Control-Request-Method": "GET",
+        },
+    )
+    assert "access-control-allow-origin" not in rejected.headers
+
+    with pytest.raises(ValueError, match="Wildcard"):
+        Settings(cors_origins="https://app.qazcord.kz,*").parsed_cors_origins()
+
+    with pytest.raises(ValueError, match="Wildcard"):
+        configure_cors(FastAPI(), ["*"])

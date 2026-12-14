@@ -8,6 +8,7 @@ from fastapi.responses import PlainTextResponse
 from sqlalchemy import text
 
 from webfront.auth import router as auth_router
+from webfront.config import settings
 from webfront.db import engine
 from webfront.guilds import router as guilds_router
 from webfront.integrations import router as integrations_router
@@ -34,19 +35,33 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         await broadcaster.stop()
 
 
+LOCAL_CORS_ORIGIN_REGEX = (
+    r"^https?://(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|"
+    r"172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)(:\d+)?$"
+)
+
+
+def configure_cors(target_app: FastAPI, origins: list[str]) -> None:
+    """Attach CORSMiddleware with explicit env origins (no '*') and local/LAN regex."""
+    if "*" in origins:
+        raise ValueError("Wildcard '*' is not allowed in CORS_ORIGINS when credentials are enabled")
+    target_app.add_middleware(
+        CORSMiddleware,
+        allow_origins=origins,
+        allow_origin_regex=LOCAL_CORS_ORIGIN_REGEX,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+
 app = FastAPI(
     title="Lightweight Community & Voice Hub API",
     version="1.0.0",
     openapi_url="/api/v1/openapi.json",
     lifespan=lifespan,
 )
-app.add_middleware(
-    CORSMiddleware,
-    allow_origin_regex=r"^https?://(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)(:\d+)?$",
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+configure_cors(app, settings.parsed_cors_origins())
 app.include_router(auth_router)
 app.include_router(guilds_router)
 app.include_router(messages_router)

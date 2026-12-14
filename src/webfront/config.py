@@ -5,6 +5,7 @@ class Settings(BaseSettings):
     """Application settings loaded from environment variables."""
 
     app_env: str = "dev"
+    cors_origins: str = ""
     database_url: str = "postgresql+asyncpg://webfront:webfront_dev@localhost:5432/webfront"
     redis_url: str = "redis://localhost:6379/0"
     jwt_secret: str = "dev-secret-change-me"
@@ -23,6 +24,13 @@ class Settings(BaseSettings):
     telegram_webhook_secret: str = "dev-telegram-webhook-secret"
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    def parsed_cors_origins(self) -> list[str]:
+        """Parse comma-separated CORS_ORIGINS, rejecting wildcard '*'."""
+        origins = [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+        if "*" in origins:
+            raise ValueError("Wildcard '*' is not allowed in CORS_ORIGINS when credentials are enabled")
+        return origins
 
 
 settings = Settings()
