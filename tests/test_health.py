@@ -35,3 +35,75 @@ def test_metrics_and_cors_localhost_3001() -> None:
     )
     assert lan_cors.status_code == 200
     assert lan_cors.headers["access-control-allow-origin"] == "http://192.168.10.7:3000"
+
+
+def test_readyz_ok_and_degraded_without_creating_new_clients(monkeypatch) -> None:
+    from contextlib import asynccontextmanager
+    import webfront.main as main_mod
+
+    class FakeConn:
+        def __init__(self, should_fail: bool = False) -> None:
+            self.should_fail = should_fail
+            self.queries: list[str] = []
+
+        async def execute(self, stmt) -> None:
+            if self.should_fail:
+                raise RuntimeError("db down")
+            self.queries.append(str(stmt))
+
+    class FakeEngine:
+        def __init__(self, should_fail: bool = False) -> None:
+            self.should_fail = should_fail
+            self.connect_calls = 0
+
+        @asynccontextmanager
+        async def connect(self):
+            self.connect_calls += 1
+            yield FakeConn(should_fail=self.should_fail)
+
+    class FakeRedis:
+        def __init__(self, should_fail: bool = False) -> None:
+            self.should_fail = should_fail
+            self.pings = 0
+            self.closed = False
+
+        async def ping(self) -> bool:
+            self.pings += 1
+            if self.should_fail:
+                raise RuntimeError("redis down")
+            return True
+
+        async def aclose(self) -> None:
+            self.closed = True
+
+    fake_engine = FakeEngine()
+    fake_redis = FakeRedis()
+    monkeypatch.setattr(main_mod, "engine", fake_engine)
+    app.state.rate_limit_redis = fake_redis
+    try:
+        client = TestClient(app)
+        ok = client.get("/api/v1/readyz")
+        assert ok.status_code == 200
+        assert ok.json() == {"status": "ok"}
+        assert fake_engine.connect_calls == 1
+        assert fake_redis.pings == 1
+        assert fake_redis.closed is False
+
+        fake_redis.should_fail = True
+        degraded_redis = client.get("/api/v1/readyz")
+        assert degraded_redis.status_code == 503
+        assert degraded_redis.json() == {"status": "degraded"}
+
+        fake_redis.should_fail = False
+        fake_engine.should_fail = True
+        degraded_db = client.get("/api/v1/readyz")
+        assert degraded_db.status_code == 503
+        assert degraded_db.json() == {"status": "degraded"}
+
+        app.state.rate_limit_redis = None
+        monkeypatch.setattr(main_mod.broadcaster, "_redis", None)
+        no_redis = client.get("/api/v1/readyz")
+        assert no_redis.status_code == 503
+        assert no_redis.json() == {"status": "degraded"}
+    finally:
+        app.state.rate_limit_redis = None
