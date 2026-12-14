@@ -19,6 +19,7 @@ jobs:
           python-version: "3.14"
       - run: uv sync --dev
       - run: uv run pytest
+      - run: uvx openapi-spec-validator docs/specs/openapi.yaml
 
   frontend:
     runs-on: ubuntu-latest
@@ -33,9 +34,8 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
-      - run: npm run openapi:generate
-      - run: git diff --exit-code -- frontend/src/api/openapi.d.ts
-      - run: npm run test:realtime
+      - run: npm run openapi:check
+      - run: npm test
       - run: npm run build
 
   gitleaks:
