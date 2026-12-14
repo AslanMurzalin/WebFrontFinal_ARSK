@@ -726,7 +726,9 @@ export interface paths {
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    authorization?: string;
+                };
                 path?: never;
                 cookie?: never;
             };
@@ -797,7 +799,9 @@ export interface paths {
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    "x-telegram-bot-api-secret-token"?: string;
+                };
                 path?: never;
                 cookie?: never;
             };
@@ -873,6 +877,7 @@ export interface components {
             /** Format: uuid */
             owner_id: string;
             icon_url?: string | null;
+            voice_node_url?: string | null;
             /** Format: date-time */
             created_at: string;
         };
@@ -949,7 +954,6 @@ export interface components {
             /** Format: uuid */
             reply_to_id?: string | null;
             attachments?: components["schemas"]["Attachment"][];
-            reactions?: components["schemas"]["ReactionCount"][];
             /** Format: date-time */
             created_at: string;
         };

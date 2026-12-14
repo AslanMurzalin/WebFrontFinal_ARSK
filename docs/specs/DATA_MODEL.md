@@ -24,8 +24,8 @@ messages 1---* attachments
 
 ## 2. PostgreSQL Tables & Constraints
 
-### `users`
-- `id` `UUID PRIMARY KEY` (UUIDv7)
+### `users` — `done` (`src/webfront/models.py`)
+- `id` `UUID PRIMARY KEY` (UUIDv4 in `models.py`; spec originally suggested UUIDv7)
 - `email` `TEXT UNIQUE NOT NULL`
 - `username` `TEXT UNIQUE NOT NULL` (3–32 chars, `[a-z0-9_.]`)
 - `display_name` `TEXT NOT NULL`
@@ -33,7 +33,7 @@ messages 1---* attachments
 - `avatar_url` `TEXT NULL`
 - `created_at` `TIMESTAMPTZ NOT NULL DEFAULT now()`
 
-### `refresh_tokens`
+### `refresh_tokens` — `done` (`src/webfront/models.py`)
 - `id` `UUID PRIMARY KEY`
 - `user_id` `UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE`
 - `token_hash` `TEXT UNIQUE NOT NULL` (SHA-256 of opaque token)
@@ -42,14 +42,15 @@ messages 1---* attachments
 - `created_at` `TIMESTAMPTZ NOT NULL DEFAULT now()`
 - Index: `(user_id, revoked_at)`
 
-### `guilds`
+### `guilds` — `done` (`src/webfront/models.py`, migration `b402d57c91a3`)
 - `id` `UUID PRIMARY KEY`
 - `name` `TEXT NOT NULL` (2–64 chars)
 - `owner_id` `UUID NOT NULL REFERENCES users(id)`
 - `icon_url` `TEXT NULL`
+- `voice_node_url` `TEXT NULL` *(added in code & Alembic migration `b402d57c91a3` for BYO Voice Nodes; synced to spec)*
 - `created_at` `TIMESTAMPTZ NOT NULL DEFAULT now()`
 
-### `guild_members`
+### `guild_members` — `done` (`src/webfront/models.py`)
 - `guild_id` `UUID NOT NULL REFERENCES guilds(id) ON DELETE CASCADE`
 - `user_id` `UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE`
 - `role` `TEXT NOT NULL CHECK (role IN ('OWNER', 'MODERATOR', 'MEMBER'))`
@@ -57,7 +58,7 @@ messages 1---* attachments
 - `PRIMARY KEY (guild_id, user_id)`
 - Index: `(user_id)`
 
-### `invites`
+### `invites` — `done` (`src/webfront/models.py`)
 - `code` `TEXT PRIMARY KEY` (8-char URL-safe base62)
 - `guild_id` `UUID NOT NULL REFERENCES guilds(id) ON DELETE CASCADE`
 - `creator_id` `UUID NOT NULL REFERENCES users(id)`
@@ -75,7 +76,7 @@ messages 1---* attachments
   RETURNING guild_id;
   ```
 
-### `channels`
+### `channels` — `done` (`src/webfront/models.py`)
 - `id` `UUID PRIMARY KEY`
 - `guild_id` `UUID NOT NULL REFERENCES guilds(id) ON DELETE CASCADE`
 - `name` `TEXT NOT NULL` (1–48 chars)
@@ -86,30 +87,30 @@ messages 1---* attachments
 - `created_at` `TIMESTAMPTZ NOT NULL DEFAULT now()`
 - Index: `(guild_id, position)`
 
-### `messages`
-- `id` `UUID PRIMARY KEY` (UUIDv7)
+### `messages` — `partial` (`src/webfront/models.py`)
+- `id` `UUID PRIMARY KEY`
 - `channel_id` `UUID NOT NULL REFERENCES channels(id) ON DELETE CASCADE`
 - `author_id` `UUID NOT NULL REFERENCES users(id)`
 - `seq` `BIGINT NOT NULL` (assigned atomically via `UPDATE channels SET next_seq = next_seq + 1 WHERE id = :cid RETURNING next_seq`)
 - `client_nonce` `UUID NOT NULL`
 - `content` `TEXT NOT NULL` (1–4000 chars, or empty if attachments present)
 - `reply_to_id` `UUID NULL REFERENCES messages(id) ON DELETE SET NULL`
-- `edited_at` `TIMESTAMPTZ NULL`
-- `deleted_at` `TIMESTAMPTZ NULL` (soft delete for audit/UI tombstone)
+- `edited_at` `TIMESTAMPTZ NULL` — `not started` *(not in `src/webfront/models.py`)*
+- `deleted_at` `TIMESTAMPTZ NULL` (soft delete for audit/UI tombstone) — `not started` *(not in `src/webfront/models.py`)*
 - `created_at` `TIMESTAMPTZ NOT NULL DEFAULT now()`
 - **Constraints & Indexes:**
   - `UNIQUE (channel_id, seq)`
   - `UNIQUE (channel_id, author_id, client_nonce)` (idempotency guarantee)
   - `INDEX idx_messages_channel_seq ON messages (channel_id, seq DESC)`
 
-### `message_reactions`
+### `message_reactions` — `not started` *(not in `src/webfront/models.py`)*
 - `message_id` `UUID NOT NULL REFERENCES messages(id) ON DELETE CASCADE`
 - `user_id` `UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE`
 - `emoji` `TEXT NOT NULL` (Unicode grapheme)
 - `created_at` `TIMESTAMPTZ NOT NULL DEFAULT now()`
 - `PRIMARY KEY (message_id, user_id, emoji)`
 
-### `attachments`
+### `attachments` — `done` (`src/webfront/models.py`)
 - `id` `UUID PRIMARY KEY`
 - `channel_id` `UUID NOT NULL REFERENCES channels(id) ON DELETE CASCADE`
 - `message_id` `UUID NULL REFERENCES messages(id) ON DELETE CASCADE`
@@ -121,7 +122,7 @@ messages 1---* attachments
 - `created_at` `TIMESTAMPTZ NOT NULL DEFAULT now()`
 - Index: `(message_id)`
 
-### `telegram_links`
+### `telegram_links` — `not started` *(not in `src/webfront/models.py`; `integrations.py` uses in-memory `_tg_link_codes`)*
 - `user_id` `UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE`
 - `telegram_chat_id` `BIGINT UNIQUE NOT NULL`
 - `telegram_username` `TEXT NULL`
@@ -131,19 +132,19 @@ messages 1---* attachments
 
 ## 3. Redis Keyspace
 
-| Key Pattern | Type | TTL | Purpose |
-|-------------|------|-----|---------|
-| `guild:{guild_id}:events` | Pub/Sub | — | Real-time WS event fan-out |
-| `presence:user:{user_id}` | String | 60s | Online status heartbeat |
-| `typing:{channel_id}:{user_id}` | String | 5s | Ephemeral typing indicator |
-| `voice:channel:{channel_id}` | Hash (`user_id -> json`) | 300s | Active LiveKit participants |
-| `tg:link_code:{code}` | String (`user_id`) | 600s | One-time Telegram `/start` binding code |
-| `ratelimit:{scope}:{id}` | String / ZSET | 60s | Sliding-window rate limiter |
-| `queue:telegram_notifications` | List / Stream | — | Async Telegram notification jobs |
+| Key Pattern | Type | TTL | Purpose | Status |
+|-------------|------|-----|---------|--------|
+| `guild:{guild_id}:events` | Pub/Sub | — | Real-time WS event fan-out | `done` |
+| `presence:user:{user_id}` | String | 60s | Online status heartbeat | `not started` |
+| `typing:{channel_id}:{user_id}` | String | 5s | Ephemeral typing indicator | `not started` |
+| `voice:channel:{channel_id}` | Hash (`user_id -> json`) | 300s | Active LiveKit participants | `not started` |
+| `tg:link_code:{code}` | String (`user_id`) | 600s | One-time Telegram `/start` binding code | `not started` (in-memory `_tg_link_codes`) |
+| `ratelimit:{scope}:{id}` | String / ZSET | 60s | Sliding-window rate limiter | `done` (`src/webfront/rate_limit.py`) |
+| `queue:telegram_notifications` | List / Stream | — | Async Telegram notification jobs | `not started` |
 
 ---
 
-## 4. Migration Policy
-- **Forward-Only Zero-Downtime Migrations:** Managed via Alembic (`alembic/versions/`).
-- No destructive `DROP COLUMN` / `DROP TABLE` in the same release as code reading them (expand-and-contract pattern).
-- Migrations run as a Kubernetes pre-deploy Job before rolling out new FastAPI pods.
+## 4. Migration Policy — `partial`
+- **Forward-Only Zero-Downtime Migrations:** Managed via Alembic (`migrations/versions/`). (`done`)
+- No destructive `DROP COLUMN` / `DROP TABLE` in the same release as code reading them (expand-and-contract pattern). (`done`)
+- Migrations run as a Kubernetes pre-deploy Job before rolling out new FastAPI pods. (`not started` — currently run via CI/manual `alembic upgrade head`)

@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+set -euo pipefail
+CACHE_DIR="${HOME}/.gstack/cache"
+mkdir -p "${CACHE_DIR}"
+echo "${CACHE_DIR}"

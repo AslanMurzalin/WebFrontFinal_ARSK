@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+set -euo pipefail
+CMD="${1:-}"
+shift || true
+case "${CMD}" in
+  preamble)
+    TARGET="${1:-}"
+    TARGET="${TARGET/#\~/$HOME}"
+    if [ -f "${TARGET}" ]; then
+      cat "${TARGET}"
+    else
+      echo "gstack-skill-load: preamble not found at ${TARGET}" >&2
+      exit 1
+    fi
+    ;;
+  start)
+    echo "gstack-skill-load: started ($*)"
+    ;;
+  *)
+    echo "gstack-skill-load: ${CMD} $*"
+    ;;
+esac

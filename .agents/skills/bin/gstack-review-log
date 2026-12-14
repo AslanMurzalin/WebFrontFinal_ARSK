@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+set -euo pipefail
+LOG_DIR="${HOME}/.gstack/reviews"
+mkdir -p "${LOG_DIR}"
+echo "gstack-review-log: $*" >> "${LOG_DIR}/events.log"
