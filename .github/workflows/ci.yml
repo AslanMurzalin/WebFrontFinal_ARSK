@@ -82,12 +82,12 @@ jobs:
           kubectl kustomize infra/k8s/overlays/prod > /tmp/prod.yaml
       - run: docker build -f Dockerfile.backend -t qazcord-backend:ci .
       - run: docker build -f frontend/Dockerfile -t qazcord-frontend:ci .
-      - uses: aquasecurity/trivy-action@0.28.0
+      - uses: aquasecurity/trivy-action@0.35.0
         with:
           image-ref: qazcord-backend:ci
           severity: CRITICAL
           exit-code: "1"
-      - uses: aquasecurity/trivy-action@0.28.0
+      - uses: aquasecurity/trivy-action@0.35.0
         with:
           image-ref: qazcord-frontend:ci
           severity: CRITICAL
