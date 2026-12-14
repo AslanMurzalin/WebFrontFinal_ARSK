@@ -267,3 +267,65 @@ def test_websocket_receives_messages_after_joining_guild(client: TestClient) -> 
         event = ws.receive_json()
         assert event["op"] == "MESSAGE_CREATE"
         assert event["data"]["content"] == "instant without refresh"
+
+
+def test_typing_start_requires_guild_membership_and_channel_ownership(client: TestClient) -> None:
+    owner_token = client.post(
+        "/api/v1/auth/register",
+        json={"email": "t_owner@example.kz", "username": "t_owner", "display_name": "TOwner", "password": "supersecretpassword"},
+    ).json()["access_token"]
+    guild_a = client.post(
+        "/api/v1/guilds",
+        json={"name": "Guild A"},
+        headers={"Authorization": f"Bearer {owner_token}"},
+    ).json()["id"]
+    chan_a = client.get(
+        f"/api/v1/guilds/{guild_a}/channels",
+        headers={"Authorization": f"Bearer {owner_token}"},
+    ).json()[0]["id"]
+
+    outsider_token = client.post(
+        "/api/v1/auth/register",
+        json={"email": "t_outsider@example.kz", "username": "t_outsider", "display_name": "TOutsider", "password": "supersecretpassword"},
+    ).json()["access_token"]
+    guild_b = client.post(
+        "/api/v1/guilds",
+        json={"name": "Guild B"},
+        headers={"Authorization": f"Bearer {outsider_token}"},
+    ).json()["id"]
+
+    with client.websocket_connect("/ws") as owner_ws, client.websocket_connect("/ws") as outsider_ws:
+        owner_ws.send_json({"op": "AUTH", "token": owner_token})
+        assert owner_ws.receive_json()["op"] == "READY"
+
+        outsider_ws.send_json({"op": "AUTH", "token": outsider_token})
+        assert outsider_ws.receive_json()["op"] == "READY"
+
+        # 1. Outsider tries TYPING_START on Guild A (not a member)
+        outsider_ws.send_json({"op": "TYPING_START", "guild_id": guild_a, "channel_id": chan_a})
+        outsider_ws.send_json({"op": "PING", "ts": 10})
+        err1 = outsider_ws.receive_json()
+        assert err1["op"] == "ERROR"
+        assert outsider_ws.receive_json() == {"op": "PONG", "ts": 10}
+
+        # 2. Outsider tries TYPING_START on Guild B with Channel A (cross-guild channel IDOR)
+        outsider_ws.send_json({"op": "TYPING_START", "guild_id": guild_b, "channel_id": chan_a})
+        outsider_ws.send_json({"op": "PING", "ts": 11})
+        err2 = outsider_ws.receive_json()
+        assert err2["op"] == "ERROR"
+        assert outsider_ws.receive_json() == {"op": "PONG", "ts": 11}
+
+        # 3. Invalid UUID is safely ignored/rejected without disconnecting
+        outsider_ws.send_json({"op": "TYPING_START", "guild_id": "not-a-uuid", "channel_id": chan_a})
+        outsider_ws.send_json({"op": "PING", "ts": 99})
+        assert outsider_ws.receive_json() == {"op": "PONG", "ts": 99}
+
+        # Owner should NOT have received any spoofed TYPING_START; PING returns PONG immediately
+        owner_ws.send_json({"op": "PING", "ts": 1})
+        assert owner_ws.receive_json() == {"op": "PONG", "ts": 1}
+
+        # 4. Authorized member sending TYPING_START for own guild+channel succeeds
+        owner_ws.send_json({"op": "TYPING_START", "guild_id": guild_a, "channel_id": chan_a})
+        typing_evt = owner_ws.receive_json()
+        assert typing_evt["op"] == "TYPING_START"
+        assert typing_evt["channel_id"] == chan_a
