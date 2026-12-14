@@ -20,6 +20,7 @@ jobs:
       - run: uv sync --dev
       - run: uv run pytest
       - run: uvx openapi-spec-validator docs/specs/openapi.yaml
+      - run: uvx bandit -r src/webfront -ll
 
   frontend:
     runs-on: ubuntu-latest
@@ -35,8 +36,30 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
       - run: npm run openapi:check
+      - run: npm run lint
       - run: npm test
       - run: npm run build
+
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - run: uv sync --dev
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+        working-directory: frontend
+      - run: npx playwright install --with-deps chromium
+        working-directory: frontend
+      - run: npm run test:e2e
+        working-directory: frontend
 
   gitleaks:
     runs-on: ubuntu-latest
