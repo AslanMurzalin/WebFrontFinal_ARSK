@@ -18,6 +18,7 @@ interface ChannelSidebarProps {
   onCreateChannel: () => void;
   onSelectTextChannel: (channelId: string) => void;
   onLogout: () => void;
+  audioContainerRef: RefObject<HTMLDivElement | null>;
   voice: {
     voiceRoom: string | null;
     voiceChannelId: string | null;
@@ -36,7 +37,6 @@ interface ChannelSidebarProps {
     echoCancellation: boolean;
     setEchoCancellation: (value: boolean) => void;
     micLevel: number;
-    audioContainerRef: RefObject<HTMLDivElement | null>;
     loadMics: () => void;
     joinVoice: (channelId: string) => void;
     leaveVoice: () => void;
@@ -59,6 +59,7 @@ export function ChannelSidebar({
   onCreateChannel,
   onSelectTextChannel,
   onLogout,
+  audioContainerRef,
   voice,
 }: ChannelSidebarProps) {
   return (
@@ -156,7 +157,7 @@ export function ChannelSidebar({
 
       {/* Sticky Voice & Account Footer */}
       <div className="border-t border-zinc-800 bg-zinc-950">
-        <div ref={voice.audioContainerRef} className="hidden" />
+        <div ref={audioContainerRef} className="hidden" />
         {voice.voiceError && (
           <div role="alert" className="mx-2 mt-2 text-[11px] text-red-200 bg-red-950/60 border border-red-900 px-2 py-1 rounded break-words">
             {voice.voiceError}

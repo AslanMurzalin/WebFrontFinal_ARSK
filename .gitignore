@@ -26,3 +26,8 @@ node_modules/
 .next/
 out/
 *.tsbuildinfo
+
+# Playwright E2E
+frontend/test-results/
+frontend/playwright-report/
+frontend/e2e/.e2e-temp.db*

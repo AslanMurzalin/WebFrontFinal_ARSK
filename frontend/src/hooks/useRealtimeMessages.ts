@@ -23,8 +23,12 @@ export function useRealtimeMessages(
   const syncAgainRef = useRef(new Set<string>());
   const fetchMessagesRef = useRef(fetchMessages);
 
-  activeChannelRef.current = activeChannelId;
-  fetchMessagesRef.current = fetchMessages;
+  const syncRef = useRef<((channelId: string, resetCursor?: boolean, rerunIfBusy?: boolean) => Promise<void>) | null>(null);
+
+  useEffect(() => {
+    activeChannelRef.current = activeChannelId;
+    fetchMessagesRef.current = fetchMessages;
+  }, [activeChannelId, fetchMessages]);
 
   const mergeChannelMessages = useCallback((channelId: string, incoming: Message[]) => {
     if (activeChannelRef.current !== channelId) return;
@@ -86,7 +90,7 @@ export function useRealtimeMessages(
           if (syncTasksRef.current.get(channelId) === task) {
             syncTasksRef.current.delete(channelId);
             if (syncAgainRef.current.delete(channelId) && activeChannelRef.current === channelId) {
-              void syncChannelMessages(channelId);
+              void syncRef.current?.(channelId);
             }
           }
         });
@@ -96,6 +100,10 @@ export function useRealtimeMessages(
     },
     [getSequenceTracker, mergeChannelMessages],
   );
+
+  useEffect(() => {
+    syncRef.current = syncChannelMessages;
+  }, [syncChannelMessages]);
 
   useEffect(() => {
     if (!token) return;

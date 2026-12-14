@@ -47,13 +47,16 @@ export default function HomePage() {
     const savedToken = localStorage.getItem("qazcord_token");
     const savedUser = localStorage.getItem("qazcord_user");
     if (savedToken && savedUser) {
-      setToken(savedToken);
-      try {
-        setUser(JSON.parse(savedUser) as User);
-      } catch {
-        localStorage.removeItem("qazcord_token");
-        localStorage.removeItem("qazcord_user");
-      }
+      queueMicrotask(() => {
+        try {
+          const parsed = JSON.parse(savedUser) as User;
+          setToken(savedToken);
+          setUser(parsed);
+        } catch {
+          localStorage.removeItem("qazcord_token");
+          localStorage.removeItem("qazcord_user");
+        }
+      });
     }
   }, []);
 
@@ -345,6 +348,7 @@ export default function HomePage() {
             setMenuOpen(false);
           }}
           onLogout={logout}
+          audioContainerRef={voice.audioContainerRef}
           voice={{ ...voice, voiceChannelName }}
         />
       </div>
