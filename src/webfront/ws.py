@@ -15,7 +15,7 @@ from sqlalchemy import select
 
 from webfront.config import settings
 from webfront.db import SessionLocal
-from webfront.models import GuildMember
+from webfront.models import Channel, GuildMember
 from webfront.security import decode_access_token
 
 router = APIRouter(tags=["WebSocket"])
@@ -215,13 +215,36 @@ async def websocket_gateway(ws: WebSocket) -> None:
             elif op == "TYPING_START" and frame.get("guild_id") and frame.get("channel_id"):
                 try:
                     gid = UUID(str(frame["guild_id"]))
+                    cid = UUID(str(frame["channel_id"]))
                 except ValueError:
+                    continue
+                async with SessionLocal() as db:
+                    is_member = await db.scalar(
+                        select(GuildMember.guild_id).where(
+                            GuildMember.guild_id == gid,
+                            GuildMember.user_id == user_id,
+                        )
+                    )
+                    channel_in_guild = await db.scalar(
+                        select(Channel.id).where(
+                            Channel.id == cid,
+                            Channel.guild_id == gid,
+                        )
+                    )
+                if is_member is None or channel_in_guild is None:
+                    await ws.send_json(
+                        {
+                            "op": "ERROR",
+                            "code": "FORBIDDEN",
+                            "detail": "Not authorized for target guild or channel",
+                        }
+                    )
                     continue
                 await broadcaster.publish_guild(
                     gid,
                     {
                         "op": "TYPING_START",
-                        "channel_id": str(frame["channel_id"]),
+                        "channel_id": str(cid),
                         "user_id": str(user_id),
                         "ts": datetime.now(timezone.utc).isoformat(),
                     },
