@@ -4,6 +4,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response, status
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 from sqlalchemy import or_, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from webfront.config import settings
@@ -125,8 +126,15 @@ async def register(
         password_hash=hash_password(payload.password),
     )
     db.add(user)
-    await db.flush()
-    return await _issue_tokens(db, user, response)
+    try:
+        await db.flush()
+        return await _issue_tokens(db, user, response)
+    except IntegrityError as exc:
+        await db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Email or username already exists",
+        ) from exc
 
 
 @router.post("/login", response_model=AuthResponse)

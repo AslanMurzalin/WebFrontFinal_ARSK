@@ -129,3 +129,44 @@ def test_auth_rate_limit_uses_shared_atomic_counter() -> None:
         assert raised.value.status_code == 429
 
     asyncio.run(exercise())
+
+
+def test_register_integrity_error_race_returns_409() -> None:
+    from fastapi import Response
+    from sqlalchemy.exc import IntegrityError
+    from webfront.auth import RegisterRequest, register
+
+    class RaceFakeSession:
+        def __init__(self) -> None:
+            self.rolled_back = False
+
+        async def scalar(self, _stmt):
+            return None
+
+        def add(self, _obj) -> None:
+            return None
+
+        async def flush(self) -> None:
+            raise IntegrityError("INSERT INTO users ...", {}, Exception("UNIQUE constraint failed"))
+
+        async def commit(self) -> None:
+            raise IntegrityError("INSERT INTO users ...", {}, Exception("UNIQUE constraint failed"))
+
+        async def rollback(self) -> None:
+            self.rolled_back = True
+
+    fake_db = RaceFakeSession()
+    payload = RegisterRequest(
+        email="race@example.kz",
+        username="race_user",
+        display_name="Race User",
+        password="supersecretpassword",
+    )
+
+    async def exercise() -> None:
+        with pytest.raises(HTTPException) as raised:
+            await register(payload=payload, response=Response(), db=fake_db, _limit=None)
+        assert raised.value.status_code == 409
+        assert fake_db.rolled_back is True
+
+    asyncio.run(exercise())
