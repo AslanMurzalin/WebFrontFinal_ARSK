@@ -151,16 +151,16 @@ export function useRealtimeMessages(
     void syncChannelMessages(activeChannelId, true);
   }, [token, activeChannelId, syncChannelMessages]);
 
-  function appendMessage(msg: Message) {
+  const appendMessage = useCallback((msg: Message) => {
     setMessages((prev) => (prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]));
-  }
+  }, []);
 
-  function resetRealtime() {
+  const resetRealtime = useCallback(() => {
     wsRef.current?.close();
     wsRef.current = null;
     setWsConnected(false);
     setMessages([]);
-  }
+  }, []);
 
   return {
     messages,

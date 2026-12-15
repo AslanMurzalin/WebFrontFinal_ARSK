@@ -107,9 +107,9 @@ export default function HomePage() {
     activeChannelId,
     fetchMessages,
   );
-
+  const leaveVoice = voice.leaveVoice;
   const logout = useCallback(() => {
-    void voice.leaveVoice();
+    void leaveVoice();
     if (token) {
       void fetch(`${getApiUrl()}/api/v1/auth/logout`, {
         method: "POST",
@@ -124,7 +124,7 @@ export default function HomePage() {
     setUser(null);
     setGuilds([]);
     setChannels([]);
-  }, [token, voice, resetRealtime]);
+  }, [token, leaveVoice, resetRealtime]);
 
   function callApi<P extends ApiPath, M extends ApiMethod<P>>(
     path: P,

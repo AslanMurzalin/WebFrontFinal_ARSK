@@ -4,6 +4,14 @@ test("user can register, create a guild, send a message, and persist across relo
   const unique = Date.now();
   const email = `e2e_${unique}@example.kz`;
   const username = `e2euser_${unique}`;
+  let guildListRequests = 0;
+
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (request.method() === "GET" && url.pathname === "/api/v1/guilds") {
+      guildListRequests += 1;
+    }
+  });
 
   await page.goto("/");
 
@@ -26,6 +34,7 @@ test("user can register, create a guild, send a message, and persist across relo
 
   // Default #general text channel should become active
   await expect(page.getByRole("heading", { name: "general" })).toBeVisible({ timeout: 15_000 });
+  expect(guildListRequests).toBe(1);
 
   // Send a message
   const msgText = `Hello from Playwright E2E ${unique}`;

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { AudioPresets, Room, RoomEvent, Track, VideoPresets } from "livekit-client";
 
 import { resolveLivekitUrl } from "../app/urls.mjs";
@@ -61,7 +61,7 @@ export function useVoiceRoom(requestVoiceToken: RequestVoiceToken) {
     };
   }
 
-  async function leaveVoice() {
+  const leaveVoice = useCallback(async () => {
     meterStopRef.current?.();
     meterStopRef.current = null;
     if (roomRef.current) {
@@ -78,7 +78,7 @@ export function useVoiceRoom(requestVoiceToken: RequestVoiceToken) {
     setMicMuted(false);
     setScreenSharing(false);
     setRemoteScreenAuthor(null);
-  }
+  }, []);
 
   async function joinVoice(channelId: string) {
     setVoiceChannelId(channelId);
