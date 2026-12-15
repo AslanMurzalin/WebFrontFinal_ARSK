@@ -139,6 +139,57 @@ paths:
                 $ref: "#/components/schemas/User"
         "401":
           $ref: "#/components/responses/Unauthorized"
+    patch:
+      tags: [Auth]
+      summary: Update username, display name, or password
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateProfileRequest"
+      responses:
+        "200":
+          description: Updated profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "400":
+          description: Current password is incorrect
+        "409":
+          description: Username is already taken
+        "422":
+          description: Invalid profile data
+
+  /users/search:
+    get:
+      tags: [Users]
+      summary: Search users by unique username prefix
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 2
+            maxLength: 33
+          description: Username prefix, with or without leading @
+      responses:
+        "200":
+          description: Matching users (up to 20)
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/UserSearchResult"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          description: Search rate limit exceeded
 
   /guilds:
     get:
@@ -197,6 +248,114 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  /guilds/{guild_id}/settings:
+    patch:
+      tags: [Guilds]
+      summary: Update server name and access settings (OWNER or ADMIN)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/GuildId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GuildSettingsUpdate"
+      responses:
+        "200":
+          description: Settings updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Guild"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          description: Invalid settings
+
+  /guilds/{guild_id}/members:
+    get:
+      tags: [Guilds]
+      summary: List server members (OWNER, ADMIN, or MODERATOR)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/GuildId"
+      responses:
+        "200":
+          description: Member list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/GuildMember"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /guilds/{guild_id}/members/{user_id}/role:
+    patch:
+      tags: [Guilds]
+      summary: Change member role following the server hierarchy
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/GuildId"
+        - name: user_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChangeMemberRoleRequest"
+      responses:
+        "200":
+          description: Role updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GuildMember"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /guilds/{guild_id}/members/{user_id}:
+    delete:
+      tags: [Guilds]
+      summary: Remove a member if the caller outranks them
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/GuildId"
+        - name: user_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Member removed
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /guilds/{guild_id}/messages/{message_id}:
+    delete:
+      tags: [Messages]
+      summary: Delete a server message if the caller outranks its author
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/GuildId"
+        - $ref: "#/components/parameters/MessageId"
+      responses:
+        "204":
+          description: Message deleted
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
   /guilds/{guild_id}/invites:
     post:
       tags: [Guilds]
@@ -231,6 +390,12 @@ paths:
           required: true
           schema:
             type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/JoinGuildRequest"
       responses:
         "200":
           description: Joined guild
@@ -561,6 +726,41 @@ components:
           type: string
           format: date-time
 
+    UserSearchResult:
+      type: object
+      required: [id, username, display_name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        username:
+          type: string
+        display_name:
+          type: string
+        avatar_url:
+          type: [string, "null"]
+
+    UpdateProfileRequest:
+      type: object
+      properties:
+        username:
+          type: [string, "null"]
+          minLength: 3
+          maxLength: 32
+          pattern: "^[a-z0-9_.]+$"
+        display_name:
+          type: [string, "null"]
+          minLength: 1
+          maxLength: 64
+        current_password:
+          type: [string, "null"]
+          minLength: 8
+          maxLength: 128
+        new_password:
+          type: [string, "null"]
+          minLength: 8
+          maxLength: 128
+
     AuthResponse:
       type: object
       required: [access_token, token_type, expires_in, user]
@@ -583,10 +783,21 @@ components:
           type: string
           minLength: 2
           maxLength: 64
+        is_public:
+          type: boolean
+          default: true
+        password:
+          type: [string, "null"]
+          minLength: 8
+          maxLength: 128
+        member_limit:
+          type: [integer, "null"]
+          minimum: 2
+          maximum: 100000
 
     Guild:
       type: object
-      required: [id, name, owner_id, created_at]
+      required: [id, name, owner_id, is_public, member_limit, has_password, role, created_at]
       properties:
         id:
           type: string
@@ -600,9 +811,72 @@ components:
           type: [string, "null"]
         voice_node_url:
           type: [string, "null"]
+        is_public:
+          type: boolean
+        member_limit:
+          type: [integer, "null"]
+        has_password:
+          type: boolean
+        role:
+          type: string
+          enum: [OWNER, ADMIN, MODERATOR, MEMBER]
         created_at:
           type: string
           format: date-time
+
+    GuildSettingsUpdate:
+      type: object
+      properties:
+        name:
+          type: [string, "null"]
+          minLength: 2
+          maxLength: 64
+        is_public:
+          type: [boolean, "null"]
+        password:
+          type: [string, "null"]
+          minLength: 8
+          maxLength: 128
+        clear_password:
+          type: boolean
+          default: false
+        member_limit:
+          type: [integer, "null"]
+          minimum: 2
+          maximum: 100000
+
+    JoinGuildRequest:
+      type: object
+      properties:
+        password:
+          type: [string, "null"]
+          maxLength: 128
+
+    GuildMember:
+      type: object
+      required: [user_id, username, display_name, role, joined_at]
+      properties:
+        user_id:
+          type: string
+          format: uuid
+        username:
+          type: string
+        display_name:
+          type: string
+        role:
+          type: string
+          enum: [OWNER, ADMIN, MODERATOR, MEMBER]
+        joined_at:
+          type: string
+          format: date-time
+
+    ChangeMemberRoleRequest:
+      type: object
+      required: [role]
+      properties:
+        role:
+          type: string
+          enum: [ADMIN, MODERATOR, MEMBER]
 
     CreateInviteRequest:
       type: object
@@ -723,7 +997,7 @@ components:
 
     Message:
       type: object
-      required: [id, channel_id, author_id, seq, client_nonce, content, created_at]
+      required: [id, channel_id, author_id, author_username, author_display_name, seq, client_nonce, content, created_at]
       properties:
         id:
           type: string
@@ -734,6 +1008,10 @@ components:
         author_id:
           type: string
           format: uuid
+        author_username:
+          type: string
+        author_display_name:
+          type: string
         seq:
           type: integer
           format: int64

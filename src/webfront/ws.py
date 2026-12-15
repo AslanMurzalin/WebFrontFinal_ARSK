@@ -12,6 +12,7 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from redis.asyncio import from_url as redis_from_url
 from redis.exceptions import RedisError
 from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
 
 from webfront.config import settings
 from webfront.db import SessionLocal
@@ -20,6 +21,7 @@ from webfront.security import decode_access_token
 
 router = APIRouter(tags=["WebSocket"])
 logger = logging.getLogger(__name__)
+_MEMBERSHIP_RECONCILE_INTERVAL_SECONDS = 5
 
 
 class EventBroadcaster:
@@ -31,6 +33,8 @@ class EventBroadcaster:
         self._socket_guilds: dict[WebSocket, set[UUID]] = defaultdict(set)
         self._redis: Any | None = None
         self._listener_task: asyncio.Task[None] | None = None
+        self._membership_task: asyncio.Task[None] | None = None
+        self._membership_sync_required = False
         self._instance_id = str(uuid4())
 
     @property
@@ -48,6 +52,7 @@ class EventBroadcaster:
             socket_timeout=5,
         )
         self._listener_task = asyncio.create_task(self._listen_for_events())
+        self._membership_task = asyncio.create_task(self._reconcile_memberships_periodically())
 
     async def stop(self) -> None:
         task, self._listener_task = self._listener_task, None
@@ -55,6 +60,11 @@ class EventBroadcaster:
             task.cancel()
             with suppress(asyncio.CancelledError):
                 await task
+        membership_task, self._membership_task = self._membership_task, None
+        if membership_task:
+            membership_task.cancel()
+            with suppress(asyncio.CancelledError):
+                await membership_task
         redis_client, self._redis = self._redis, None
         if redis_client:
             with suppress(RedisError, TimeoutError, OSError):
@@ -68,7 +78,9 @@ class EventBroadcaster:
             try:
                 await pubsub.psubscribe("guild:*:events", "user:*:membership_events")
                 if needs_resync:
+                    self._membership_sync_required = True
                     await self._broadcast_all({"op": "RESYNC_REQUIRED"})
+                    self._membership_sync_required = not await self._reconcile_local_memberships()
                     needs_resync = False
                 delay = 0.5
                 async for message in pubsub.listen():
@@ -89,6 +101,7 @@ class EventBroadcaster:
                 raise
             except (RedisError, TimeoutError, OSError):
                 needs_resync = True
+                self._membership_sync_required = True
                 logger.warning("Redis realtime subscription disconnected; retrying")
             finally:
                 with suppress(RedisError, TimeoutError, OSError):
@@ -104,7 +117,12 @@ class EventBroadcaster:
         if kind == "guild":
             await self._deliver_guild(UUID(envelope["guild_id"]), envelope["event"])
         elif kind == "membership":
-            self._subscribe_local_user_to_guild(UUID(envelope["user_id"]), UUID(envelope["guild_id"]))
+            user_id = UUID(envelope["user_id"])
+            guild_id = UUID(envelope["guild_id"])
+            if envelope.get("action") == "remove":
+                await self._remove_local_user_from_guild(user_id, guild_id)
+            else:
+                self._subscribe_local_user_to_guild(user_id, guild_id)
 
     def connect_user(self, user_id: UUID, guild_ids: list[UUID], ws: WebSocket) -> None:
         self._user_sockets[user_id].add(ws)
@@ -125,12 +143,71 @@ class EventBroadcaster:
             {"kind": "membership", "user_id": str(user_id), "guild_id": str(guild_id)},
         )
 
+    async def _remove_local_user_from_guild(self, user_id: UUID, guild_id: UUID) -> None:
+        for ws in list(self._user_sockets.get(user_id, ())):
+            if guild_id not in self._socket_guilds.get(ws, set()):
+                continue
+            with suppress(Exception):
+                await ws.send_json({"op": "GUILD_ACCESS_REVOKED", "guild_id": str(guild_id)})
+            self._socket_guilds[ws].discard(guild_id)
+            self._guild_sockets[guild_id].discard(ws)
+
+    async def remove_user_from_guild(self, user_id: UUID, guild_id: UUID) -> None:
+        """Revoke guild events from the removed member on every API process."""
+        await self._remove_local_user_from_guild(user_id, guild_id)
+        await self._publish(
+            f"user:{user_id}:membership_events",
+            {"kind": "membership", "action": "remove", "user_id": str(user_id), "guild_id": str(guild_id)},
+        )
+
+    async def _reconcile_local_memberships(self) -> bool:
+        """Rebuild local socket subscriptions from PostgreSQL after missed Redis events."""
+        user_ids = list(self._user_sockets)
+        if not user_ids:
+            return True
+        try:
+            memberships: dict[UUID, set[UUID]] = defaultdict(set)
+            async with asyncio.timeout(1.5):
+                async with SessionLocal() as db:
+                    rows = await db.execute(
+                        select(GuildMember.user_id, GuildMember.guild_id).where(GuildMember.user_id.in_(user_ids))
+                    )
+                    for user_id, guild_id in rows:
+                        memberships[user_id].add(guild_id)
+        except (SQLAlchemyError, OSError, TimeoutError):
+            logger.warning("Could not reconcile WebSocket memberships from PostgreSQL", exc_info=True)
+            return False
+
+        for user_id, sockets in list(self._user_sockets.items()):
+            current_guilds = set().union(*(self._socket_guilds.get(ws, set()) for ws in sockets))
+            desired_guilds = memberships.get(user_id, set())
+            for guild_id in current_guilds - desired_guilds:
+                await self._remove_local_user_from_guild(user_id, guild_id)
+            for guild_id in desired_guilds - current_guilds:
+                self._subscribe_local_user_to_guild(user_id, guild_id)
+        return True
+
+    async def _reconcile_memberships_periodically(self) -> None:
+        while True:
+            await asyncio.sleep(_MEMBERSHIP_RECONCILE_INTERVAL_SECONDS)
+            await self._reconcile_local_memberships()
+
     def disconnect_user(self, user_id: UUID, ws: WebSocket) -> None:
         self._user_sockets[user_id].discard(ws)
         for gid in self._socket_guilds.pop(ws, ()):
             self._guild_sockets[gid].discard(ws)
 
     async def _deliver_guild(self, guild_id: UUID, event: dict[str, Any]) -> None:
+        if event.get("op") == "GUILD_MEMBER_REMOVED" and event.get("user_id"):
+            try:
+                await self._remove_local_user_from_guild(UUID(event["user_id"]), guild_id)
+            except (TypeError, ValueError):
+                logger.warning("Ignoring malformed guild membership removal event")
+        if self._membership_sync_required:
+            self._membership_sync_required = not await self._reconcile_local_memberships()
+            if self._membership_sync_required:
+                logger.warning("Suppressing guild WebSocket fan-out until membership state can be verified")
+                return
         dead: list[WebSocket] = []
         for ws in list(self._guild_sockets.get(guild_id, ())):
             try:
@@ -151,6 +228,7 @@ class EventBroadcaster:
 
     async def _publish(self, channel: str, envelope: dict[str, Any]) -> None:
         if not self._redis:
+            self._membership_sync_required = True
             return
         try:
             await asyncio.wait_for(
@@ -161,15 +239,16 @@ class EventBroadcaster:
                 timeout=1.5,
             )
         except (RedisError, TimeoutError, OSError):
-            logger.warning("Could not publish realtime event to Redis; local delivery remains active")
+            self._membership_sync_required = True
+            logger.warning("Could not publish realtime event to Redis; local delivery will verify membership first")
 
     async def publish_guild(self, guild_id: UUID, event: dict[str, Any]) -> None:
         """Deliver locally, then fan out the event to WebSocket processes through Redis."""
-        await self._deliver_guild(guild_id, event)
         await self._publish(
             f"guild:{guild_id}:events",
             {"kind": "guild", "guild_id": str(guild_id), "event": event},
         )
+        await self._deliver_guild(guild_id, event)
 
 
 broadcaster = EventBroadcaster()

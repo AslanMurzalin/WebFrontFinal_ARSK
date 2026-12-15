@@ -7,11 +7,13 @@ import { getWsUrl } from "../app/urls.mjs";
 import type { Message } from "../api/client";
 
 type FetchMessages = (channelId: string, query: { limit?: number; after_seq?: number }) => Promise<Message[]>;
+type GuildRemoved = (guildId: string) => void;
 
 export function useRealtimeMessages(
   token: string | null,
   activeChannelId: string | null,
   fetchMessages: FetchMessages,
+  onGuildRemoved?: GuildRemoved,
 ) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [wsConnected, setWsConnected] = useState(false);
@@ -122,9 +124,15 @@ export function useRealtimeMessages(
       },
       onFrame: (frame: {
         op?: string;
+        guild_id?: string;
+        message_id?: string;
         channel_id?: string;
         data?: Omit<Message, "client_nonce"> & { client_nonce?: string };
       }) => {
+        if (frame.op === "GUILD_ACCESS_REVOKED" && frame.guild_id) {
+          onGuildRemoved?.(frame.guild_id);
+          return;
+        }
         if (frame.op === "RESYNC_REQUIRED") {
           const channelId = activeChannelRef.current;
           if (channelId) void syncChannelMessages(channelId, false, true);
@@ -139,12 +147,15 @@ export function useRealtimeMessages(
             void syncChannelMessages(channelId, false, true);
           }
         }
+        if (frame.op === "MESSAGE_DELETE" && frame.channel_id && frame.message_id) {
+          setMessages((previous) => previous.filter((message) => message.id !== frame.message_id));
+        }
       },
     });
     return () => {
       stop();
     };
-  }, [token, getSequenceTracker, mergeChannelMessages, syncChannelMessages]);
+  }, [token, getSequenceTracker, mergeChannelMessages, onGuildRemoved, syncChannelMessages]);
 
   useEffect(() => {
     if (!token || !activeChannelId) return;

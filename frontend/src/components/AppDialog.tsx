@@ -11,8 +11,9 @@ interface AppDialogProps {
   submitLabel: string;
   minLength: number;
   maxLength: number;
+  passwordLabel?: string;
   onClose: () => void;
-  onSubmit: (value: string) => Promise<void>;
+  onSubmit: (value: string, password?: string) => Promise<void>;
 }
 
 export function AppDialog({
@@ -23,12 +24,14 @@ export function AppDialog({
   submitLabel,
   minLength,
   maxLength,
+  passwordLabel,
   onClose,
   onSubmit,
 }: AppDialogProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const [value, setValue] = useState("");
+  const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const titleId = "app-dialog-title";
@@ -75,7 +78,7 @@ export function AppDialog({
     setSubmitting(true);
     setError(null);
     try {
-      await onSubmit(trimmed);
+      await onSubmit(trimmed, password || undefined);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong. Try again.");
       inputRef.current?.focus();
@@ -141,6 +144,22 @@ export function AppDialog({
               <p className="text-right text-xs text-zinc-500">{value.length}/{maxLength}</p>
             )}
           </div>
+
+          {passwordLabel && (
+            <div className="space-y-2">
+              <label htmlFor="app-dialog-password" className="text-sm font-medium text-zinc-200">{passwordLabel}</label>
+              <input
+                id="app-dialog-password"
+                type="password"
+                autoComplete="current-password"
+                maxLength={128}
+                minLength={8}
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3.5 py-3 text-sm text-zinc-100 outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
+              />
+            </div>
+          )}
 
           <div className="flex justify-end gap-2">
             <button

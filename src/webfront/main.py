@@ -7,7 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import PlainTextResponse
 from sqlalchemy import text
 
-from webfront.auth import router as auth_router
+from webfront.auth import router as auth_router, users_router
 from webfront.config import settings
 from webfront.db import engine
 from webfront.guilds import router as guilds_router
@@ -63,6 +63,7 @@ app = FastAPI(
 )
 configure_cors(app, settings.parsed_cors_origins())
 app.include_router(auth_router)
+app.include_router(users_router)
 app.include_router(guilds_router)
 app.include_router(messages_router)
 app.include_router(integrations_router)

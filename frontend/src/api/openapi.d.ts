@@ -276,6 +276,98 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
+        /** Update username, display name, or password */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdateProfileRequest"];
+                };
+            };
+            responses: {
+                /** @description Updated profile */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["User"];
+                    };
+                };
+                /** @description Current password is incorrect */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Username is already taken */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Invalid profile data */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/users/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search users by unique username prefix */
+        get: {
+            parameters: {
+                query: {
+                    /** @description Username prefix, with or without leading @ */
+                    q: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Matching users (up to 20) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["UserSearchResult"][];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                /** @description Search rate limit exceeded */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
         patch?: never;
         trace?: never;
     };
@@ -383,6 +475,216 @@ export interface paths {
         };
         trace?: never;
     };
+    "/guilds/{guild_id}/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update server name and access settings (OWNER or ADMIN) */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    guild_id: components["parameters"]["GuildId"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["GuildSettingsUpdate"];
+                };
+            };
+            responses: {
+                /** @description Settings updated */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Guild"];
+                    };
+                };
+                403: components["responses"]["Forbidden"];
+                /** @description Invalid settings */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/guilds/{guild_id}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List server members (OWNER, ADMIN, or MODERATOR) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    guild_id: components["parameters"]["GuildId"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Member list */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["GuildMember"][];
+                    };
+                };
+                403: components["responses"]["Forbidden"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/guilds/{guild_id}/members/{user_id}/role": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Change member role following the server hierarchy */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    guild_id: components["parameters"]["GuildId"];
+                    user_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ChangeMemberRoleRequest"];
+                };
+            };
+            responses: {
+                /** @description Role updated */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["GuildMember"];
+                    };
+                };
+                403: components["responses"]["Forbidden"];
+            };
+        };
+        trace?: never;
+    };
+    "/guilds/{guild_id}/members/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove a member if the caller outranks them */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    guild_id: components["parameters"]["GuildId"];
+                    user_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Member removed */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                403: components["responses"]["Forbidden"];
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/guilds/{guild_id}/messages/{message_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a server message if the caller outranks its author */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    guild_id: components["parameters"]["GuildId"];
+                    message_id: components["parameters"]["MessageId"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Message deleted */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/guilds/{guild_id}/invites": {
         parameters: {
             query?: never;
@@ -445,7 +747,11 @@ export interface paths {
                 };
                 cookie?: never;
             };
-            requestBody?: never;
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["JoinGuildRequest"];
+                };
+            };
             responses: {
                 /** @description Joined guild */
                 200: {
@@ -860,6 +1166,19 @@ export interface components {
             /** Format: date-time */
             created_at: string;
         };
+        UserSearchResult: {
+            /** Format: uuid */
+            id: string;
+            username: string;
+            display_name: string;
+            avatar_url?: string | null;
+        };
+        UpdateProfileRequest: {
+            username?: string | null;
+            display_name?: string | null;
+            current_password?: string | null;
+            new_password?: string | null;
+        };
         AuthResponse: {
             access_token: string;
             /** @constant */
@@ -869,6 +1188,10 @@ export interface components {
         };
         CreateGuildRequest: {
             name: string;
+            /** @default true */
+            is_public: boolean;
+            password?: string | null;
+            member_limit?: number | null;
         };
         Guild: {
             /** Format: uuid */
@@ -878,8 +1201,38 @@ export interface components {
             owner_id: string;
             icon_url?: string | null;
             voice_node_url?: string | null;
+            is_public: boolean;
+            member_limit: number | null;
+            has_password: boolean;
+            /** @enum {string} */
+            role: "OWNER" | "ADMIN" | "MODERATOR" | "MEMBER";
             /** Format: date-time */
             created_at: string;
+        };
+        GuildSettingsUpdate: {
+            name?: string | null;
+            is_public?: boolean | null;
+            password?: string | null;
+            /** @default false */
+            clear_password: boolean;
+            member_limit?: number | null;
+        };
+        JoinGuildRequest: {
+            password?: string | null;
+        };
+        GuildMember: {
+            /** Format: uuid */
+            user_id: string;
+            username: string;
+            display_name: string;
+            /** @enum {string} */
+            role: "OWNER" | "ADMIN" | "MODERATOR" | "MEMBER";
+            /** Format: date-time */
+            joined_at: string;
+        };
+        ChangeMemberRoleRequest: {
+            /** @enum {string} */
+            role: "ADMIN" | "MODERATOR" | "MEMBER";
         };
         CreateInviteRequest: {
             max_uses?: number | null;
@@ -946,6 +1299,8 @@ export interface components {
             channel_id: string;
             /** Format: uuid */
             author_id: string;
+            author_username: string;
+            author_display_name: string;
             /** Format: int64 */
             seq: number;
             /** Format: uuid */

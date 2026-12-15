@@ -55,7 +55,7 @@ export class SequenceTracker {
  * @param {object} options
  * @param {string} options.url
  * @param {string} options.token
- * @param {(frame: {op?: string, channel_id?: string, data?: {id: string, seq: number, channel_id: string, author_id: string, content: string, created_at: string, attachments?: Array<{id: string, filename: string, content_type: string, size_bytes: number, url: string}>}}) => void} [options.onFrame]
+ * @param {(frame: {op?: string, channel_id?: string, guild_id?: string, message_id?: string, data?: {id: string, seq: number, channel_id: string, author_id: string, author_username: string, author_display_name: string, content: string, created_at: string, attachments?: Array<{id: string, filename: string, content_type: string, size_bytes: number, url: string}>}}) => void} [options.onFrame]
  * @param {() => void} [options.onReady]
  * @param {(connected: boolean) => void} [options.onConnectionChange]
  * @param {(socket: WebSocket | null) => void} [options.onSocketChange]

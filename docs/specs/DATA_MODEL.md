@@ -42,18 +42,22 @@ messages 1---* attachments
 - `created_at` `TIMESTAMPTZ NOT NULL DEFAULT now()`
 - Index: `(user_id, revoked_at)`
 
-### `guilds` — `done` (`src/webfront/models.py`, migration `b402d57c91a3`)
+### `guilds` — `done` (`src/webfront/models.py`, migrations `b402d57c91a3`, `c7f14a8d92b1`)
 - `id` `UUID PRIMARY KEY`
 - `name` `TEXT NOT NULL` (2–64 chars)
 - `owner_id` `UUID NOT NULL REFERENCES users(id)`
 - `icon_url` `TEXT NULL`
 - `voice_node_url` `TEXT NULL` *(added in code & Alembic migration `b402d57c91a3` for BYO Voice Nodes; synced to spec)*
+- `is_public` `BOOLEAN NOT NULL DEFAULT true`
+- `password_hash` `TEXT NULL` *(Argon2 hash; plaintext is never returned)*
+- `member_limit` `INT NULL CHECK (member_limit >= 2)`
 - `created_at` `TIMESTAMPTZ NOT NULL DEFAULT now()`
 
 ### `guild_members` — `done` (`src/webfront/models.py`)
 - `guild_id` `UUID NOT NULL REFERENCES guilds(id) ON DELETE CASCADE`
 - `user_id` `UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE`
-- `role` `TEXT NOT NULL CHECK (role IN ('OWNER', 'MODERATOR', 'MEMBER'))`
+- `role` `TEXT NOT NULL` with application-enforced values `OWNER`, `ADMIN`, `MODERATOR`, `MEMBER`
+- Rank order: `OWNER > ADMIN > MODERATOR > MEMBER`; the owner appoints admins, owners/admins manage server settings, and moderators can remove members and their messages.
 - `joined_at` `TIMESTAMPTZ NOT NULL DEFAULT now()`
 - `PRIMARY KEY (guild_id, user_id)`
 - Index: `(user_id)`

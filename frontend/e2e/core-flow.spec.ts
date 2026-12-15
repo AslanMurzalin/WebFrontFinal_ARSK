@@ -49,6 +49,20 @@ test("user can register, create a guild, send a message, and persist across relo
   await expect(page.getByRole("heading", { name: "general" })).toBeVisible({ timeout: 15_000 });
   expect(guildListRequests).toBe(1);
 
+  await page.getByRole("button", { name: "Server Settings" }).click();
+  const serverSettings = page.getByRole("dialog", { name: "Server settings" });
+  const joinPassword = serverSettings.getByLabel("Join password");
+  await expect(joinPassword).toBeDisabled();
+  await serverSettings.getByLabel("Public server").uncheck();
+  await expect(joinPassword).toBeEnabled();
+  await joinPassword.fill("private-server-password");
+  await serverSettings.getByRole("button", { name: "Save settings" }).click();
+  await expect(joinPassword).toHaveValue("");
+  await serverSettings.getByLabel("Public server").check();
+  await expect(joinPassword).toBeDisabled();
+  await serverSettings.getByRole("button", { name: "Save settings" }).click();
+  await serverSettings.getByRole("button", { name: "Close server settings" }).click();
+
   // Send a message
   const msgText = `Hello from Playwright E2E ${unique}`;
   await page.getByRole("textbox", { name: "Message" }).fill(msgText);
@@ -102,4 +116,43 @@ test("user can join a guild using the app invite dialog", async ({ page }) => {
   await expect(joinDialog).toBeHidden();
   await expect(page.getByRole("button", { name: `Invite Guild ${unique}` })).toBeVisible({ timeout: 15_000 });
   expect(nativeDialogOpened).toBe(false);
+});
+
+test("user can update account identity and mention a person found by username", async ({ browser, page }) => {
+  const unique = Date.now();
+  const ownerUsername = `identity_${unique}`;
+  const otherUsername = `lookup_${unique}`;
+
+  await page.goto("/");
+  await page.getByRole("button", { name: /Need an account\? Register/i }).click();
+  await page.getByLabel("Email").fill(`identity_${unique}@example.kz`);
+  await page.getByLabel("Username").fill(ownerUsername);
+  await page.getByLabel("Password").fill("supersecretpassword");
+  await page.getByRole("button", { name: "Create Account" }).click();
+  await expect(page.getByText(`@${ownerUsername}`, { exact: true })).toBeVisible({ timeout: 15_000 });
+
+  const otherContext = await browser.newContext();
+  const otherPage = await otherContext.newPage();
+  await otherPage.goto("/");
+  await otherPage.getByRole("button", { name: /Need an account\? Register/i }).click();
+  await otherPage.getByLabel("Email").fill(`lookup_${unique}@example.kz`);
+  await otherPage.getByLabel("Username").fill(otherUsername);
+  await otherPage.getByLabel("Password").fill("supersecretpassword");
+  await otherPage.getByRole("button", { name: "Create Account" }).click();
+  await expect(otherPage.getByText(`@${otherUsername}`, { exact: true })).toBeVisible({ timeout: 15_000 });
+
+  await page.getByRole("button", { name: "Account Settings" }).click();
+  const accountDialog = page.getByRole("dialog", { name: "Account settings" });
+  await accountDialog.getByLabel("Display name").fill("Updated identity");
+  await accountDialog.getByRole("button", { name: "Save account" }).click();
+  await expect(page.getByText("Updated identity", { exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: "Find People" }).click();
+  const searchDialog = page.getByRole("dialog", { name: "Find people" });
+  await searchDialog.getByLabel("Search people by username").fill(`@${otherUsername.slice(0, 8)}`);
+  await searchDialog.getByRole("button", { name: new RegExp(`@${otherUsername}`) }).click();
+  await expect(searchDialog).toBeHidden();
+  await expect(page.getByRole("textbox", { name: "Message" })).toHaveValue(new RegExp(`@${otherUsername} `));
+
+  await otherContext.close();
 });
