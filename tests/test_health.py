@@ -149,3 +149,36 @@ def test_cors_allows_configured_kz_origins_and_rejects_untrusted_and_wildcard() 
 
     with pytest.raises(ValueError, match="Wildcard"):
         configure_cors(FastAPI(), ["*"])
+
+
+def test_cors_local_regex_disabled_in_prod() -> None:
+    from fastapi import FastAPI
+    from webfront.main import configure_cors
+
+    prod_app = FastAPI()
+
+    @prod_app.get("/ping")
+    async def ping() -> dict[str, str]:
+        return {"ok": "1"}
+
+    configure_cors(prod_app, ["https://app.qazcord.kz"], app_env="prod")
+    client = TestClient(prod_app)
+
+    localhost_req = client.options(
+        "/ping",
+        headers={
+            "Origin": "http://localhost:3000",
+            "Access-Control-Request-Method": "GET",
+        },
+    )
+    assert "access-control-allow-origin" not in localhost_req.headers
+
+    kz_req = client.options(
+        "/ping",
+        headers={
+            "Origin": "https://app.qazcord.kz",
+            "Access-Control-Request-Method": "GET",
+        },
+    )
+    assert kz_req.status_code == 200
+    assert kz_req.headers["access-control-allow-origin"] == "https://app.qazcord.kz"
