@@ -126,6 +126,19 @@ async def create_message(
     if existing:
         return (await _attach_files_to_messages(db, [existing]))[0]
 
+    if payload.reply_to_id is not None:
+        reply_target = await db.scalar(
+            select(Message.id).where(
+                Message.id == payload.reply_to_id,
+                Message.channel_id == channel_id,
+            )
+        )
+        if not reply_target:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="reply_to_id must belong to this channel",
+            )
+
     next_seq = await db.scalar(
         update(Channel)
         .where(Channel.id == channel_id)
