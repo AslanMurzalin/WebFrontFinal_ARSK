@@ -1,3 +1,4 @@
+import pytest
 from fastapi.testclient import TestClient
 
 from webfront.main import app
@@ -182,3 +183,34 @@ def test_cors_local_regex_disabled_in_prod() -> None:
     )
     assert kz_req.status_code == 200
     assert kz_req.headers["access-control-allow-origin"] == "https://app.qazcord.kz"
+
+
+def test_prod_settings_rejects_default_or_short_secrets() -> None:
+    from webfront.config import Settings
+
+    valid = {
+        "app_env": "prod",
+        "jwt_secret": "prod-jwt-secret-value-at-least-32-chars-long",
+        "livekit_api_secret": "prod-livekit-secret-value-at-least-32-chars",
+        "telegram_webhook_secret": "prod-telegram-secret-at-least-32-chars-long",
+        "s3_secret_key": "prod-s3-secret-key-value-at-least-32-chars",
+    }
+
+    # Valid prod settings should construct cleanly.
+    prod_settings = Settings(**valid)
+    assert prod_settings.app_env == "prod"
+
+    # Each secret must fail if left at dev default or shorter than 32 chars.
+    bad_cases = [
+        ("jwt_secret", "dev-secret-change-me"),
+        ("jwt_secret", "short-jwt-secret"),
+        ("livekit_api_secret", "devsecret-at-least-32-bytes-long-key"),
+        ("livekit_api_secret", "short-livekit-secret"),
+        ("telegram_webhook_secret", "dev-telegram-webhook-secret"),
+        ("telegram_webhook_secret", "short-telegram-secret"),
+        ("s3_secret_key", "minioadmin"),
+        ("s3_secret_key", "short-s3-secret"),
+    ]
+    for field, bad_value in bad_cases:
+        with pytest.raises(ValueError, match=field):
+            Settings(**{**valid, field: bad_value})
