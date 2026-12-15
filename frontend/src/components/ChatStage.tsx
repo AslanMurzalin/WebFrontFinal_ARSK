@@ -1,7 +1,7 @@
 "use client";
 
 import React, { type RefObject } from "react";
-import { Hash, Maximize2, Menu, Mic, MicOff, Paperclip, PhoneOff, Send, Wifi, WifiOff } from "lucide-react";
+import { Hash, Maximize2, Menu, Mic, MicOff, Paperclip, PhoneOff, Send, Trash2, Wifi, WifiOff } from "lucide-react";
 
 import type { Channel, Message, User } from "../api/client";
 
@@ -19,6 +19,14 @@ function formatTime(iso: string) {
 
 function dayKey(iso: string) {
   return new Date(iso).toDateString();
+}
+
+function renderMessageContent(content: string) {
+  return content.split(/(@[a-z0-9_.]{3,32})/gi).map((part, index) =>
+    /^@[a-z0-9_.]{3,32}$/i.test(part)
+      ? <span key={`${index}-${part}`} className="rounded bg-indigo-950/70 px-1 font-medium text-indigo-300">{part}</span>
+      : part,
+  );
 }
 
 function formatDay(iso: string) {
@@ -51,6 +59,8 @@ interface ChatStageProps {
   onLeaveVoice: () => void;
   onSendMessage: (e: React.FormEvent) => void;
   onUploadFile: (file: File) => void;
+  canModerate: boolean;
+  onDeleteMessage: (messageId: string) => void;
 }
 
 export function ChatStage({
@@ -73,9 +83,11 @@ export function ChatStage({
   onLeaveVoice,
   onSendMessage,
   onUploadFile,
+  canModerate,
+  onDeleteMessage,
 }: ChatStageProps) {
-  function authorName(authorId: string) {
-    return authorId === user.id ? user.display_name || user.username : authorId.slice(0, 8);
+  function authorName(message: Message) {
+    return message.author_id === user.id ? user.display_name || user.username : message.author_display_name || message.author_username;
   }
 
   return (
@@ -151,7 +163,7 @@ export function ChatStage({
             const prev = messages[i - 1];
             const grouped = isGrouped(prev, m);
             const newDay = !prev || dayKey(prev.created_at) !== dayKey(m.created_at);
-            const name = authorName(m.author_id);
+            const name = authorName(m);
             return (
               <div key={m.id}>
                 {newDay && (
@@ -178,12 +190,13 @@ export function ChatStage({
                     {!(grouped && !newDay) && (
                       <div className="flex items-baseline gap-2">
                         <span className="text-sm font-semibold text-zinc-100">{name}</span>
+                        <span className="text-[11px] text-zinc-500">@{m.author_username}</span>
                         <time dateTime={m.created_at} className="text-[11px] text-zinc-400">
                           {formatTime(m.created_at)}
                         </time>
                       </div>
                     )}
-                    {m.content && <p className="text-sm leading-6 text-zinc-200 whitespace-pre-wrap break-words">{m.content}</p>}
+                    {m.content && <p className="text-sm leading-6 text-zinc-200 whitespace-pre-wrap break-words">{renderMessageContent(m.content)}</p>}
                     {m.attachments && m.attachments.length > 0 && (
                       <div className="mt-1.5 flex flex-wrap gap-2">
                         {m.attachments.map((att) =>
@@ -212,6 +225,11 @@ export function ChatStage({
                       </div>
                     )}
                   </div>
+                  {canModerate && m.author_id !== user.id && (
+                    <button type="button" aria-label={`Delete message from ${name}`} title="Delete message" onClick={() => onDeleteMessage(m.id)} className="self-start rounded p-1.5 text-zinc-500 opacity-0 transition hover:bg-rose-950/50 hover:text-rose-300 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-rose-400 group-hover:opacity-100">
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  )}
                 </div>
               </div>
             );

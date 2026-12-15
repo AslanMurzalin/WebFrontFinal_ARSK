@@ -77,6 +77,51 @@ class FakeWebSocket:
         await self.frames.put(event)
 
 
+def test_removed_member_loses_local_guild_socket_subscription() -> None:
+    async def exercise() -> None:
+        broadcaster = ws_module.EventBroadcaster()
+        user_id, guild_id = uuid4(), uuid4()
+        socket = FakeWebSocket()
+        broadcaster.connect_user(user_id, [guild_id], socket)
+
+        await broadcaster.remove_user_from_guild(user_id, guild_id)
+
+        assert socket not in broadcaster._guild_sockets[guild_id]
+        assert guild_id not in broadcaster._socket_guilds[socket]
+        assert await socket.frames.get() == {"op": "GUILD_ACCESS_REVOKED", "guild_id": str(guild_id)}
+
+    asyncio.run(exercise())
+
+
+def test_membership_reconciliation_revokes_access_after_a_missed_redis_event(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class EmptyMembershipSession:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args: object) -> None:
+            return None
+
+        async def execute(self, _statement: object) -> list[tuple[object, object]]:
+            return []
+
+    monkeypatch.setattr(ws_module, "SessionLocal", EmptyMembershipSession)
+
+    async def exercise() -> None:
+        broadcaster = ws_module.EventBroadcaster()
+        user_id, guild_id = uuid4(), uuid4()
+        socket = FakeWebSocket()
+        broadcaster.connect_user(user_id, [guild_id], socket)
+
+        await broadcaster._reconcile_local_memberships()
+
+        assert socket not in broadcaster._guild_sockets[guild_id]
+        assert await socket.frames.get() == {"op": "GUILD_ACCESS_REVOKED", "guild_id": str(guild_id)}
+
+    asyncio.run(exercise())
+
+
 def test_redis_fanout_reaches_other_process_and_syncs_new_membership() -> None:
     async def exercise() -> None:
         server = MemoryRedisServer()
@@ -99,6 +144,14 @@ def test_redis_fanout_reaches_other_process_and_syncs_new_membership() -> None:
 
         event = await asyncio.wait_for(socket.frames.get(), timeout=1)
         assert event == {"op": "MESSAGE_CREATE", "seq": 1}
+
+        await publisher.publish_guild(
+            guild_id,
+            {"op": "GUILD_MEMBER_REMOVED", "guild_id": str(guild_id), "user_id": str(user_id)},
+        )
+        revoked = await asyncio.wait_for(socket.frames.get(), timeout=1)
+        assert revoked == {"op": "GUILD_ACCESS_REVOKED", "guild_id": str(guild_id)}
+        assert socket not in receiver._guild_sockets[guild_id]
 
         await publisher.stop()
         await receiver.stop()
@@ -124,7 +177,7 @@ def test_redis_subscriber_recovery_requests_client_backfill() -> None:
     asyncio.run(exercise())
 
 
-def test_local_websocket_delivery_survives_redis_publish_failure() -> None:
+def test_local_websocket_delivery_survives_redis_publish_failure(monkeypatch: pytest.MonkeyPatch) -> None:
     class UnavailableRedis:
         async def publish(self, _channel: str, _data: str) -> int:
             from redis.exceptions import RedisError
@@ -139,6 +192,18 @@ def test_local_websocket_delivery_survives_redis_publish_failure() -> None:
         broadcaster._redis = UnavailableRedis()  # type: ignore[assignment]
         user_id = uuid4()
         guild_id = uuid4()
+
+        class AuthorizedMembershipSession:
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *_args: object) -> None:
+                return None
+
+            async def execute(self, _statement: object) -> list[tuple[object, object]]:
+                return [(user_id, guild_id)]
+
+        monkeypatch.setattr(ws_module, "SessionLocal", AuthorizedMembershipSession)
         socket = FakeWebSocket()
         broadcaster.connect_user(user_id, [guild_id], socket)  # type: ignore[arg-type]
 

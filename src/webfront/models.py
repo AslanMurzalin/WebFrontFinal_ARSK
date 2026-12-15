@@ -42,7 +42,14 @@ class Guild(Base):
     owner_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
     icon_url: Mapped[str | None] = mapped_column(Text, default=None)
     voice_node_url: Mapped[str | None] = mapped_column(Text, default=None)
+    is_public: Mapped[bool] = mapped_column(default=True)
+    password_hash: Mapped[str | None] = mapped_column(Text, default=None)
+    member_limit: Mapped[int | None] = mapped_column(default=None)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    @property
+    def has_password(self) -> bool:
+        return self.password_hash is not None
 
 
 class GuildMember(Base):

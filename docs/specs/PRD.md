@@ -21,7 +21,7 @@ A **lightweight, always-available community & voice hub** designed as a fast, lo
 
 ## 2. Target Personas (V1)
 
-- **Squad Lead / Admin:** Creates a Guild, sets up text/voice channels, shares a 1-click invite link in Telegram/WhatsApp, moderates members (`OWNER` / `MODERATOR`).
+- **Server roles:** `OWNER > ADMIN > MODERATOR > MEMBER`. The creator is the owner. Owners appoint admins; owners and admins manage server settings; moderators remove members and their messages. Admins can keep managing a server when its owner is unavailable.
 - **Squad Member:** Joins via invite link in `< 15s`, chats in text channels, drops into voice rooms, uploads screenshots/files, and gets pinged on Telegram when away.
 
 ---
@@ -30,12 +30,19 @@ A **lightweight, always-available community & voice hub** designed as a fast, lo
 
 ### FR-1: Authentication & Session Management — `partial`
 - Users can register with email + username + password (Argon2id), log in, refresh tokens via HttpOnly cookie/rotating refresh token, and log out. (`done` in `src/webfront/auth.py`, `src/webfront/security.py`)
+- Users can update their unique username, display name, and password in account settings; password changes verify the current password and revoke other refresh sessions. (`done` in `src/webfront/auth.py`)
 - **AC-1.1 (`partial`):** Given valid credentials, `POST /api/v1/auth/login` returns a JWT access token and sets/rotates a revocable refresh token. **Discrepancy:** PRD specifies 15-min TTL, while `src/webfront/security.py` currently sets `ACCESS_TOKEN_TTL_SECONDS = 86400` (24 hours).
 - **AC-1.2 (`done`):** Given a revoked or expired refresh token, `POST /api/v1/auth/refresh` returns `401 Unauthorized`.
 
-### FR-2: Guilds, RBAC & Atomic Invites — `done`
+### FR-7: User Discovery & Mentions — `partial`
+- Authenticated users can search by unique username prefix using `GET /api/v1/users/search`; email addresses are not included in results.
+- Selecting a result inserts `@username` into the message draft, and message views style username mentions.
+- Friend requests and server-specific nicknames are future work.
+
+### FR-2: Guilds, RBAC & Atomic Invites — `partial`
 - Users can create a Guild (automatically assigned `OWNER` + default `#general` text channel + `Lounge` voice channel). (`done` in `src/webfront/guilds.py`)
-- `OWNER` and `MODERATOR` can generate invite codes with optional `max_uses` and `expires_at`. (`done`)
+- `OWNER`, `ADMIN`, and `MODERATOR` can generate invite codes with optional `max_uses` and `expires_at`. (`done`)
+- Server visibility, password protection, member limits, member administration, and role hierarchy are implemented by migration `c7f14a8d92b1` and the guild settings endpoints/UI. (`done`)
 - **AC-2.1 (`done`):** Given an invite with `max_uses=1`, two concurrent `POST /api/v1/invites/{code}/join` requests result in exactly one `200 OK` and one `409 Conflict` / `410 Gone`.
 - **AC-2.2 (`done`):** Given a `MEMBER` user attempting to delete a channel or kick a user, the API returns `403 Forbidden`.
 

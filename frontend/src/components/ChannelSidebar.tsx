@@ -1,7 +1,7 @@
 "use client";
 
 import type { RefObject } from "react";
-import { Hash, LogOut, Mic, MicOff, Monitor, MonitorOff, PhoneOff, Plus, Settings, UserPlus, Volume2, X } from "lucide-react";
+import { Hash, LogOut, Mic, MicOff, Monitor, MonitorOff, PhoneOff, Plus, Settings, UserPlus, UserRound, Volume2, X } from "lucide-react";
 
 import type { Channel, Guild, User } from "../api/client";
 
@@ -16,6 +16,8 @@ interface ChannelSidebarProps {
   onCloseMenu: () => void;
   onCreateInvite: () => void;
   onCreateChannel: () => void;
+  onOpenGuildSettings: () => void;
+  onOpenAccountSettings: () => void;
   onSelectTextChannel: (channelId: string) => void;
   onLogout: () => void;
   audioContainerRef: RefObject<HTMLDivElement | null>;
@@ -57,6 +59,8 @@ export function ChannelSidebar({
   onCloseMenu,
   onCreateInvite,
   onCreateChannel,
+  onOpenGuildSettings,
+  onOpenAccountSettings,
   onSelectTextChannel,
   onLogout,
   audioContainerRef,
@@ -75,6 +79,16 @@ export function ChannelSidebar({
               className={`p-1.5 rounded text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 ${focusRing}`}
             >
               <UserPlus className="w-4 h-4" />
+            </button>
+          )}
+          {activeGuild && (activeGuild.role === "OWNER" || activeGuild.role === "ADMIN" || activeGuild.role === "MODERATOR") && (
+            <button
+              onClick={onOpenGuildSettings}
+              title="Server Settings"
+              aria-label="Server Settings"
+              className={`p-1.5 rounded text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 ${focusRing}`}
+            >
+              <Settings className="w-4 h-4" />
             </button>
           )}
           <button
@@ -276,7 +290,18 @@ export function ChannelSidebar({
           <div className="w-8 h-8 shrink-0 rounded-full bg-indigo-700 flex items-center justify-center text-xs font-semibold" aria-hidden="true">
             {user.username.slice(0, 2).toUpperCase()}
           </div>
-          <span className="flex-1 min-w-0 truncate text-sm font-medium">{user.username}</span>
+          <span className="flex-1 min-w-0 truncate">
+            <span className="block truncate text-sm font-medium">{user.display_name}</span>
+            <span className="block truncate text-[10px] text-zinc-500">@{user.username}</span>
+          </span>
+          <button
+            onClick={onOpenAccountSettings}
+            title="Account Settings"
+            aria-label="Account Settings"
+            className={`p-1.5 rounded text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 ${focusRing}`}
+          >
+            <UserRound className="w-4 h-4" />
+          </button>
           <button
             onClick={() => {
               voice.loadMics();

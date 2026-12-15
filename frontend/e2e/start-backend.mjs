@@ -23,6 +23,7 @@ const env = {
   ...process.env,
   DATABASE_URL: `sqlite+aiosqlite:///${dbFile.replace(/\\/g, "/")}`,
   REDIS_URL: "redis://127.0.0.1:6399/0",
+  AUTH_REGISTER_RATE_LIMIT: "10",
   JWT_SECRET: "e2e-test-secret-key-at-least-32-bytes",
   VOICE_PROVIDER: "mock",
   STORAGE_PROVIDER: "mock",

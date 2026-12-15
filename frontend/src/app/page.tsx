@@ -14,6 +14,9 @@ import {
 } from "../api/client";
 import { AuthForm } from "../components/AuthForm";
 import { AppDialog } from "../components/AppDialog";
+import { GuildSettingsDialog } from "../components/GuildSettingsDialog";
+import { AccountSettingsDialog } from "../components/AccountSettingsDialog";
+import { PeopleSearchDialog } from "../components/PeopleSearchDialog";
 import { ChannelSidebar } from "../components/ChannelSidebar";
 import { ChatStage } from "../components/ChatStage";
 import { GuildRail } from "../components/GuildRail";
@@ -43,6 +46,10 @@ export default function HomePage() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [dialogKind, setDialogKind] = useState<DialogKind | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [guildMembers, setGuildMembers] = useState<import("../api/openapi").components["schemas"]["GuildMember"][]>([]);
+  const [settingsGuildId, setSettingsGuildId] = useState<string | null>(null);
+  const [accountSettingsOpen, setAccountSettingsOpen] = useState(false);
+  const [peopleSearchOpen, setPeopleSearchOpen] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
@@ -112,10 +119,22 @@ export default function HomePage() {
     [token, refreshSession],
   );
 
+  const handleGuildAccessRevoked = useCallback((guildId: string) => {
+    setGuilds((previous) => {
+      const remaining = previous.filter((guild) => guild.id !== guildId);
+      setActiveGuildId((active) => active === guildId ? (remaining[0]?.id ?? null) : active);
+      return remaining;
+    });
+    setChannels((previous) => previous.filter((channel) => channel.guild_id !== guildId));
+    setActiveChannelId(null);
+    setSettingsGuildId((current) => current === guildId ? null : current);
+  }, []);
+
   const { messages, wsConnected, appendMessage, resetRealtime } = useRealtimeMessages(
     token,
     activeChannelId,
     fetchMessages,
+    handleGuildAccessRevoked,
   );
   const leaveVoice = voice.leaveVoice;
   const logout = useCallback(() => {
@@ -204,14 +223,15 @@ export default function HomePage() {
     }
   }
 
-  async function submitDialog(value: string) {
+  async function submitDialog(value: string, joinPassword?: string) {
     if (dialogKind === "createGuild") {
-      const guild = await callApi("/guilds", "post", { body: { name: value } });
+      const guild = await callApi("/guilds", "post", { body: { name: value, is_public: true } });
       setGuilds((prev) => [...prev, guild]);
       setActiveGuildId(guild.id);
     } else if (dialogKind === "joinInvite") {
       const guild = await callApi("/invites/{code}/join", "post", {
         pathParams: { code: value },
+        ...(joinPassword ? { body: { password: joinPassword } } : {}),
       });
       setGuilds((prev) => (prev.some((item) => item.id === guild.id) ? prev : [...prev, guild]));
       setActiveGuildId(guild.id);
@@ -239,6 +259,66 @@ export default function HomePage() {
     }
   }
 
+  async function openGuildSettings() {
+    if (!activeGuildId) return;
+    try {
+      const members = await callApi("/guilds/{guild_id}/members", "get", {
+        pathParams: { guild_id: activeGuildId },
+      });
+      setGuildMembers(members);
+      setSettingsGuildId(activeGuildId);
+    } catch (err) {
+      setToastMessage(err instanceof Error ? err.message : "Could not load server members");
+    }
+  }
+
+  async function saveGuildSettings(settings: import("../api/openapi").components["schemas"]["GuildSettingsUpdate"]) {
+    if (!settingsGuildId) return;
+    const updated = await callApi("/guilds/{guild_id}/settings", "patch", {
+      pathParams: { guild_id: settingsGuildId },
+      body: settings,
+    });
+    setGuilds((previous) => previous.map((guild) => guild.id === updated.id ? updated : guild));
+  }
+
+  async function saveAccountSettings(profile: import("../api/openapi").components["schemas"]["UpdateProfileRequest"]) {
+    const updated = await callApi("/auth/me", "patch", { body: profile });
+    setUser(updated);
+    localStorage.setItem("qazcord_user", JSON.stringify(updated));
+  }
+
+  const searchPeople = useCallback(
+    (query: string) => apiRequest("/users/search", "get", {
+      token,
+      onRefreshSession: refreshSession,
+      onUnauthorized: logout,
+      query: { q: query },
+    }),
+    [token, refreshSession, logout],
+  );
+
+  function insertMention(username: string) {
+    setDraft((previous) => `${previous}${previous && !previous.endsWith(" ") ? " " : ""}@${username} `);
+    setPeopleSearchOpen(false);
+  }
+
+  async function changeGuildMemberRole(userId: string, role: "ADMIN" | "MODERATOR" | "MEMBER") {
+    if (!settingsGuildId) return;
+    const member = await callApi("/guilds/{guild_id}/members/{user_id}/role", "patch", {
+      pathParams: { guild_id: settingsGuildId, user_id: userId },
+      body: { role },
+    });
+    setGuildMembers((previous) => previous.map((item) => item.user_id === userId ? member : item));
+  }
+
+  async function removeGuildMember(userId: string) {
+    if (!settingsGuildId) return;
+    await callApi("/guilds/{guild_id}/members/{user_id}", "delete", {
+      pathParams: { guild_id: settingsGuildId, user_id: userId },
+    });
+    setGuildMembers((previous) => previous.filter((item) => item.user_id !== userId));
+  }
+
   async function sendMessage(e: React.FormEvent) {
     e.preventDefault();
     if (!activeChannelId || !draft.trim()) return;
@@ -249,6 +329,17 @@ export default function HomePage() {
       body: { client_nonce: crypto.randomUUID(), content },
     });
     appendMessage(msg);
+  }
+
+  async function deleteMessage(messageId: string) {
+    if (!activeGuildId) return;
+    try {
+      await callApi("/guilds/{guild_id}/messages/{message_id}", "delete", {
+        pathParams: { guild_id: activeGuildId, message_id: messageId },
+      });
+    } catch (err) {
+      setToastMessage(err instanceof Error ? err.message : "Could not delete message");
+    }
   }
 
   async function uploadAndSendFile(file: File) {
@@ -305,6 +396,7 @@ export default function HomePage() {
   }
 
   const activeGuild = guilds.find((g) => g.id === activeGuildId);
+  const settingsGuild = guilds.find((g) => g.id === settingsGuildId);
   const activeChannel = channels.find((c) => c.id === activeChannelId);
   const textChannels = channels.filter((c) => c.type === "TEXT");
   const voiceChannels = channels.filter((c) => c.type === "VOICE");
@@ -328,6 +420,7 @@ export default function HomePage() {
           submitLabel: "Join server",
           minLength: 1,
           maxLength: 128,
+          passwordLabel: "Server password (if required)",
         }
       : dialogKind === "createChannel"
         ? {
@@ -366,6 +459,18 @@ export default function HomePage() {
           onSubmit={submitDialog}
         />
       )}
+      {settingsGuild && user && (
+        <GuildSettingsDialog
+          key={settingsGuild.id}
+          guild={settingsGuild}
+          user={user}
+          members={guildMembers}
+          onClose={() => setSettingsGuildId(null)}
+          onSave={saveGuildSettings}
+          onChangeRole={changeGuildMemberRole}
+          onRemoveMember={removeGuildMember}
+        />
+      )}
       {menuOpen && (
         <button
           aria-label="Close menu"
@@ -385,6 +490,7 @@ export default function HomePage() {
           onSelectGuild={setActiveGuildId}
           onCreateGuild={() => setDialogKind("createGuild")}
           onJoinByInvite={() => setDialogKind("joinInvite")}
+          onSearchPeople={() => setPeopleSearchOpen(true)}
           focusRing={FOCUS_RING}
         />
 
@@ -399,6 +505,8 @@ export default function HomePage() {
           onCloseMenu={() => setMenuOpen(false)}
           onCreateInvite={createInvite}
           onCreateChannel={() => setDialogKind("createChannel")}
+          onOpenGuildSettings={openGuildSettings}
+          onOpenAccountSettings={() => setAccountSettingsOpen(true)}
           onSelectTextChannel={(id) => {
             setActiveChannelId(id);
             setMenuOpen(false);
@@ -429,7 +537,15 @@ export default function HomePage() {
         onLeaveVoice={voice.leaveVoice}
         onSendMessage={sendMessage}
         onUploadFile={uploadAndSendFile}
+        canModerate={activeGuild?.role === "OWNER" || activeGuild?.role === "ADMIN" || activeGuild?.role === "MODERATOR"}
+        onDeleteMessage={(messageId) => void deleteMessage(messageId)}
       />
+      {accountSettingsOpen && user && (
+        <AccountSettingsDialog user={user} onClose={() => setAccountSettingsOpen(false)} onSave={saveAccountSettings} />
+      )}
+      {peopleSearchOpen && (
+        <PeopleSearchDialog onClose={() => setPeopleSearchOpen(false)} onSearch={searchPeople} onSelect={insertMention} />
+      )}
     </div>
   );
 }
