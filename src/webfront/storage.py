@@ -31,12 +31,18 @@ def ensure_bucket_ready() -> None:
     except ClientError:
         client.create_bucket(Bucket=settings.s3_bucket)
 
+    origins = settings.parsed_cors_origins()
+    if not origins and settings.app_env == "dev":
+        origins = ["http://localhost:3000"]
+    if not origins:
+        return
+
     cors_config = {
         "CORSRules": [
             {
                 "AllowedHeaders": ["*"],
                 "AllowedMethods": ["GET", "PUT", "HEAD"],
-                "AllowedOrigins": ["*"],
+                "AllowedOrigins": origins,
                 "ExposeHeaders": ["ETag"],
                 "MaxAgeSeconds": 3600,
             }

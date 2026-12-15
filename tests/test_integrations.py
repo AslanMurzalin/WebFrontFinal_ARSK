@@ -117,3 +117,58 @@ def test_voice_upload_and_telegram_integrations(client: TestClient) -> None:
         ).status_code
         == 200
     )
+
+
+def test_ensure_bucket_ready_uses_configured_cors_origins(monkeypatch) -> None:
+    from webfront import storage
+    from webfront.config import Settings
+
+    cors_calls: list[dict] = []
+
+    class FakeS3Client:
+        def head_bucket(self, Bucket: str) -> None:
+            return None
+
+        def put_bucket_cors(self, Bucket: str, CORSConfiguration: dict) -> None:
+            cors_calls.append({"Bucket": Bucket, "CORSConfiguration": CORSConfiguration})
+
+    monkeypatch.setattr(storage, "get_s3_client", lambda: FakeS3Client())
+
+    prod_settings = Settings(
+        app_env="prod",
+        storage_provider="s3",
+        cors_origins="https://app.qazcord.kz, https://dev.qazcord.kz",
+        jwt_secret="prod-jwt-secret-value-at-least-32-chars-long",
+        livekit_api_secret="prod-livekit-secret-value-at-least-32-chars",
+        telegram_webhook_secret="prod-telegram-secret-at-least-32-chars-long",
+        s3_secret_key="prod-s3-secret-key-value-at-least-32-chars",
+    )
+    monkeypatch.setattr(storage, "settings", prod_settings)
+    storage.ensure_bucket_ready()
+    assert len(cors_calls) == 1
+    allowed = cors_calls[0]["CORSConfiguration"]["CORSRules"][0]["AllowedOrigins"]
+    assert allowed == ["https://app.qazcord.kz", "https://dev.qazcord.kz"]
+    assert "*" not in allowed
+
+    cors_calls.clear()
+    dev_settings = Settings(app_env="dev", storage_provider="s3", cors_origins="")
+    monkeypatch.setattr(storage, "settings", dev_settings)
+    storage.ensure_bucket_ready()
+    assert len(cors_calls) == 1
+    assert cors_calls[0]["CORSConfiguration"]["CORSRules"][0]["AllowedOrigins"] == [
+        "http://localhost:3000"
+    ]
+
+    cors_calls.clear()
+    prod_empty_cors = Settings(
+        app_env="prod",
+        storage_provider="s3",
+        cors_origins="",
+        jwt_secret="prod-jwt-secret-value-at-least-32-chars-long",
+        livekit_api_secret="prod-livekit-secret-value-at-least-32-chars",
+        telegram_webhook_secret="prod-telegram-secret-at-least-32-chars-long",
+        s3_secret_key="prod-s3-secret-key-value-at-least-32-chars",
+    )
+    monkeypatch.setattr(storage, "settings", prod_empty_cors)
+    storage.ensure_bucket_ready()
+    assert cors_calls == []
