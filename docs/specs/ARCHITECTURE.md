@@ -109,7 +109,7 @@ All frames are JSON envelopes (`trace_id` propagation is `not started`):
 | Integration | Timeout | Retry / Circuit Breaker | Security / Verification | Mock / Sandbox Mode | Status |
 |---|---|---|---|---|---|
 | **LiveKit** | 3s / 5s | 2x exp backoff + jitter; circuit breaker opens on 5 consecutive failures | JWT signed with API secret; webhook HMAC-SHA256 verification | `VOICE_PROVIDER=mock` | `partial` (JWT + webhook HMAC + mock `done`; circuit breaker `not started`) |
-| **S3 / R2** | 3s | 2x exp backoff on presign; text chat unaffected if degraded | Presigned PUT scoped to exact key, MIME, and `Content-Length` | `STORAGE_PROVIDER=mock` | `done` (boto3 S3/R2 + mock + bucket auto-init in `storage.py`) |
+| **S3 / R2** | 3s | 2x exp backoff on presign; text chat unaffected if degraded | Presigned PUT scoped to exact key, MIME (`ALLOWED_MIME_TYPES`), and signed `ContentLength` (`<= 10 MiB` via `MAX_UPLOAD_BYTES`). Limitation: `put_object` presigned URLs bind exact `Content-Length` via SigV4 rather than a `content-length-range` policy (use `generate_presigned_post` if range policies are required). | `STORAGE_PROVIDER=mock` | `done` (boto3 S3/R2 + mock + bucket auto-init in `storage.py`) |
 | **Telegram** | 5s | Async queue with exp backoff + jitter (max 5 attempts) | `X-Telegram-Bot-Api-Secret-Token` header verification | `TELEGRAM_PROVIDER=mock` | `partial` (webhook secret + mock link code `done`; async queue worker `not started`) |
 
 ---

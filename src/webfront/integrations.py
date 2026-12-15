@@ -88,7 +88,12 @@ async def presign_upload(
         )
     )
     await db.commit()
-    upload_url = create_presigned_put(object_key, payload.content_type, expires_in=300)
+    upload_url = create_presigned_put(
+        object_key,
+        payload.content_type,
+        content_length=payload.size_bytes,
+        expires_in=300,
+    )
     return PresignUploadResponse(attachment_id=attachment_id, upload_url=upload_url)
 
 
