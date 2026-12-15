@@ -6,6 +6,13 @@ import { fileURLToPath } from "node:url";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "../..");
 const dbFile = path.join(__dirname, ".e2e-temp.db");
+const venvPython = path.join(
+  repoRoot,
+  ".venv",
+  process.platform === "win32" ? "Scripts/python.exe" : "bin/python",
+);
+const python = fs.existsSync(venvPython) ? venvPython : "uv";
+const pythonArgs = (args) => (python === "uv" ? ["run", ...args] : ["-m", ...args]);
 
 for (const file of [dbFile, `${dbFile}-shm`, `${dbFile}-wal`]) {
   if (fs.existsSync(file)) fs.rmSync(file, { force: true });
@@ -21,15 +28,15 @@ const env = {
   TELEGRAM_PROVIDER: "mock",
 };
 
-execFileSync("uv", ["run", "alembic", "upgrade", "head"], {
+execFileSync(python, pythonArgs(["alembic", "upgrade", "head"]), {
   cwd: repoRoot,
   env,
   stdio: "inherit",
 });
 
 const server = spawn(
-  "uv",
-  ["run", "uvicorn", "webfront.main:app", "--app-dir", "src", "--host", "127.0.0.1", "--port", "8000"],
+  python,
+  pythonArgs(["uvicorn", "webfront.main:app", "--app-dir", "src", "--host", "127.0.0.1", "--port", "8000"]),
   { cwd: repoRoot, env, stdio: "inherit" },
 );
 
