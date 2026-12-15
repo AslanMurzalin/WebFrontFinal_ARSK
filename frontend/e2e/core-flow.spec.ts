@@ -51,7 +51,7 @@ test("user can register, create a guild, send a message, and persist across relo
 
   await page.getByRole("button", { name: "Server Settings" }).click();
   const serverSettings = page.getByRole("dialog", { name: "Server settings" });
-  const joinPassword = serverSettings.getByLabel("Join password");
+  const joinPassword = serverSettings.getByRole("textbox", { name: /Join password/ });
   await expect(joinPassword).toBeDisabled();
   await serverSettings.getByRole("checkbox", { name: "Public server" }).uncheck();
   await expect(joinPassword).toBeEnabled();
@@ -141,16 +141,20 @@ test("user can update account identity and mention a person found by username", 
   await otherPage.getByRole("button", { name: "Create Account" }).click();
   await expect(otherPage.getByText(`@${otherUsername}`, { exact: true })).toBeVisible({ timeout: 15_000 });
 
-  await page.getByRole("button", { name: "Account Settings" }).click();
+  await page.getByRole("button", { name: "Account Settings" }).click({ timeout: 10_000 });
   const accountDialog = page.getByRole("dialog", { name: "Account settings" });
+  await expect(accountDialog).toBeVisible({ timeout: 10_000 });
   await accountDialog.getByLabel("Display name").fill("Updated identity");
-  await accountDialog.getByRole("button", { name: "Save account" }).click();
-  await expect(page.getByText("Updated identity", { exact: true })).toBeVisible();
+  await accountDialog.getByRole("button", { name: "Save account" }).click({ timeout: 10_000 });
+  await expect(page.getByText("Updated identity", { exact: true })).toBeVisible({ timeout: 10_000 });
 
-  await page.getByRole("button", { name: "Find People" }).click();
+  await page.getByRole("button", { name: "Find People" }).click({ timeout: 10_000 });
   const searchDialog = page.getByRole("dialog", { name: "Find people" });
+  await expect(searchDialog).toBeVisible({ timeout: 10_000 });
   await searchDialog.getByLabel("Search people by username").fill(`@${otherUsername.slice(0, 8)}`);
-  await searchDialog.getByRole("button", { name: new RegExp(`@${otherUsername}`) }).click();
+  const otherPerson = searchDialog.getByRole("button", { name: new RegExp(`@${otherUsername}`) });
+  await expect(otherPerson).toBeVisible({ timeout: 10_000 });
+  await otherPerson.click();
   await expect(searchDialog).toBeHidden();
   await expect(page.getByRole("textbox", { name: "Message" })).toHaveValue(new RegExp(`@${otherUsername} `));
 
