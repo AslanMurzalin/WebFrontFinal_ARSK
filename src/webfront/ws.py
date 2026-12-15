@@ -20,6 +20,19 @@ from webfront.security import decode_access_token
 
 router = APIRouter(tags=["WebSocket"])
 logger = logging.getLogger(__name__)
+WS_AUTH_TIMEOUT_SECONDS = 10.0
+
+
+async def _receive_json_dict(ws: WebSocket) -> dict[str, Any] | None:
+    """Receive a WebSocket text frame and parse it as a JSON object; return None otherwise."""
+    raw = await ws.receive_text()
+    try:
+        parsed = json.loads(raw)
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(parsed, dict):
+        return None
+    return parsed
 
 
 class EventBroadcaster:
@@ -182,8 +195,15 @@ async def websocket_gateway(ws: WebSocket) -> None:
     user_id: UUID | None = None
 
     try:
-        auth_frame = await ws.receive_json()
-        if auth_frame.get("op") != "AUTH" or not auth_frame.get("token"):
+        try:
+            auth_frame = await asyncio.wait_for(
+                _receive_json_dict(ws),
+                timeout=WS_AUTH_TIMEOUT_SECONDS,
+            )
+        except asyncio.TimeoutError:
+            await ws.close(code=4001)
+            return
+        if not auth_frame or auth_frame.get("op") != "AUTH" or not auth_frame.get("token"):
             await ws.close(code=4001)
             return
 
@@ -208,7 +228,9 @@ async def websocket_gateway(ws: WebSocket) -> None:
         )
 
         while True:
-            frame = await ws.receive_json()
+            frame = await _receive_json_dict(ws)
+            if frame is None:
+                continue
             op = frame.get("op")
             if op == "PING":
                 await ws.send_json({"op": "PONG", "ts": frame.get("ts")})
