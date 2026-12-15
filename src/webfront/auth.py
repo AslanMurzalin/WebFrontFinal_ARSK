@@ -144,7 +144,7 @@ async def register(
     payload: RegisterRequest,
     response: Response,
     db: AsyncSession = Depends(get_db),
-    _limit: None = Depends(auth_rate_limit("register", 3)),
+    _limit: None = Depends(auth_rate_limit("register", settings.auth_register_rate_limit)),
 ) -> AuthResponse:
     existing = await db.scalar(
         select(User).where(or_(User.email == payload.email.lower(), User.username == payload.username))

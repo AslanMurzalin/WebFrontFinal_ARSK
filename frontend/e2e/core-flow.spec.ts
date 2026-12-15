@@ -53,12 +53,12 @@ test("user can register, create a guild, send a message, and persist across relo
   const serverSettings = page.getByRole("dialog", { name: "Server settings" });
   const joinPassword = serverSettings.getByLabel("Join password");
   await expect(joinPassword).toBeDisabled();
-  await serverSettings.getByLabel("Public server").uncheck();
+  await serverSettings.getByRole("checkbox", { name: "Public server" }).uncheck();
   await expect(joinPassword).toBeEnabled();
   await joinPassword.fill("private-server-password");
   await serverSettings.getByRole("button", { name: "Save settings" }).click();
   await expect(joinPassword).toHaveValue("");
-  await serverSettings.getByLabel("Public server").check();
+  await serverSettings.getByRole("checkbox", { name: "Public server" }).check();
   await expect(joinPassword).toBeDisabled();
   await serverSettings.getByRole("button", { name: "Save settings" }).click();
   await serverSettings.getByRole("button", { name: "Close server settings" }).click();

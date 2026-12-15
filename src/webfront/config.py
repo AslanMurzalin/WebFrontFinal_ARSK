@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     telegram_provider: str = "mock"
     telegram_bot_username: str = "webfront_dev_bot"
     telegram_webhook_secret: str = "dev-telegram-webhook-secret"
+    auth_register_rate_limit: int = 3
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
