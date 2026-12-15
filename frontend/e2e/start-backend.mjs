@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "../..");
 const dbFile = path.join(__dirname, ".e2e-temp.db");
+const backendPort = process.env.E2E_BACKEND_PORT ?? "8000";
 const venvPython = path.join(
   repoRoot,
   ".venv",
@@ -36,7 +37,7 @@ execFileSync(python, pythonArgs(["alembic", "upgrade", "head"]), {
 
 const server = spawn(
   python,
-  pythonArgs(["uvicorn", "webfront.main:app", "--app-dir", "src", "--host", "127.0.0.1", "--port", "8000"]),
+  pythonArgs(["uvicorn", "webfront.main:app", "--app-dir", "src", "--host", "127.0.0.1", "--port", backendPort]),
   { cwd: repoRoot, env, stdio: "inherit" },
 );
 

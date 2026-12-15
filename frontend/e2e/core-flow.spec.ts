@@ -5,6 +5,12 @@ test("user can register, create a guild, send a message, and persist across relo
   const email = `e2e_${unique}@example.kz`;
   const username = `e2euser_${unique}`;
   let guildListRequests = 0;
+  let nativeDialogOpened = false;
+
+  page.on("dialog", (dialog) => {
+    nativeDialogOpened = true;
+    void dialog.dismiss();
+  });
 
   page.on("request", (request) => {
     const url = new URL(request.url());
@@ -26,11 +32,18 @@ test("user can register, create a guild, send a message, and persist across relo
   await expect(page.getByText(username, { exact: true })).toBeVisible({ timeout: 15_000 });
   await expect(page.getByRole("status")).toContainText("Connected", { timeout: 15_000 });
 
-  // Create a guild via prompt dialog
-  page.once("dialog", async (dialog) => {
-    await dialog.accept("E2E Squad");
-  });
   await page.getByRole("button", { name: "Create Server" }).click();
+  let createServerDialog = page.getByRole("dialog", { name: "Create a server" });
+  await expect(createServerDialog).toBeVisible();
+  await createServerDialog.getByLabel("Server name").press("Escape");
+  await expect(createServerDialog).toBeHidden();
+  await expect(page.getByRole("button", { name: "Create Server" })).toBeFocused();
+  await page.getByRole("button", { name: "Create Server" }).click();
+  createServerDialog = page.getByRole("dialog", { name: "Create a server" });
+  await createServerDialog.getByLabel("Server name").fill("  ");
+  await expect(createServerDialog.getByRole("button", { name: "Create server" })).toBeDisabled();
+  await createServerDialog.getByLabel("Server name").fill("E2E Squad");
+  await createServerDialog.getByRole("button", { name: "Create server" }).click();
 
   // Default #general text channel should become active
   await expect(page.getByRole("heading", { name: "general" })).toBeVisible({ timeout: 15_000 });
@@ -45,4 +58,48 @@ test("user can register, create a guild, send a message, and persist across relo
   // Reload page and verify session + message persist
   await page.reload();
   await expect(page.getByRole("log", { name: "Messages" })).toContainText(msgText, { timeout: 15_000 });
+
+  await page.getByRole("button", { name: "Create Channel" }).click();
+  const createChannelDialog = page.getByRole("dialog", { name: "Create a channel" });
+  await expect(createChannelDialog).toBeVisible();
+  await createChannelDialog.getByLabel("Channel name").fill("e2e-room");
+  await createChannelDialog.getByRole("button", { name: "Create channel" }).click();
+  await expect(page.getByRole("heading", { name: "e2e-room" })).toBeVisible({ timeout: 15_000 });
+  expect(nativeDialogOpened).toBe(false);
+});
+
+test("user can join a guild using the app invite dialog", async ({ page }) => {
+  const unique = Date.now();
+  const ownerName = `inviteowner_${unique}`;
+  let nativeDialogOpened = false;
+  page.on("dialog", (dialog) => {
+    nativeDialogOpened = true;
+    void dialog.dismiss();
+  });
+
+  await page.goto("/");
+  await page.getByRole("button", { name: /Need an account\? Register/i }).click();
+  await page.getByLabel("Email").fill(`inviteowner_${unique}@example.kz`);
+  await page.getByLabel("Username").fill(ownerName);
+  await page.getByLabel("Password").fill("supersecretpassword");
+  await page.getByRole("button", { name: "Create Account" }).click();
+  await expect(page.getByText(ownerName, { exact: true })).toBeVisible({ timeout: 15_000 });
+
+  await page.getByRole("button", { name: "Create Server" }).click();
+  const createServerDialog = page.getByRole("dialog", { name: "Create a server" });
+  await createServerDialog.getByLabel("Server name").fill(`Invite Guild ${unique}`);
+  await createServerDialog.getByRole("button", { name: "Create server" }).click();
+  await page.getByRole("button", { name: "Create Invite" }).click();
+  const inviteCode = await page.locator("span.select-all").innerText();
+  expect(inviteCode).not.toBe("");
+
+  await page.getByRole("button", { name: "Join by Invite Code" }).click();
+  const joinDialog = page.getByRole("dialog", { name: "Join a server" });
+  await expect(joinDialog).toBeVisible();
+  await expect(joinDialog.getByRole("button", { name: "Join server" })).toBeDisabled();
+  await joinDialog.getByLabel("Invite code").fill(inviteCode);
+  await joinDialog.getByRole("button", { name: "Join server" }).click();
+  await expect(joinDialog).toBeHidden();
+  await expect(page.getByRole("button", { name: `Invite Guild ${unique}` })).toBeVisible({ timeout: 15_000 });
+  expect(nativeDialogOpened).toBe(false);
 });
