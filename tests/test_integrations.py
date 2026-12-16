@@ -32,6 +32,8 @@ def client() -> TestClient:
         yield TestClient(app)
     finally:
         app.dependency_overrides.clear()
+        app.state.rate_limit_redis = None
+        app.state.telegram_dev_dispatcher = None
         asyncio.run(engine.dispose())
 
 
@@ -109,14 +111,75 @@ def test_voice_upload_and_telegram_integrations(client: TestClient) -> None:
     assert tg.status_code == 201
     assert "t.me/" in tg.json()["bot_url"]
     assert client.post("/api/v1/webhooks/telegram", json={"update_id": 1, "message": {"text": "/start"}}).status_code == 401
-    assert (
-        client.post(
-            "/api/v1/webhooks/telegram",
-            json={"update_id": 1, "message": {"text": "/start"}},
-            headers={"X-Telegram-Bot-Api-Secret-Token": settings.telegram_webhook_secret},
-        ).status_code
-        == 200
+    assert client.post(
+        "/api/v1/webhooks/telegram",
+        json={"update_id": 1, "message": {"text": "/start"}},
+        headers={"X-Telegram-Bot-Api-Secret-Token": settings.telegram_webhook_secret},
+    ).status_code == 422
+
+
+def test_telegram_dev_webhook_authorizes_dispatches_and_deduplicates(client: TestClient, monkeypatch) -> None:
+    class FakeRedis:
+        values: dict[str, str] = {}
+
+        async def set(self, key: str, value: str, nx: bool = False, ex: int | None = None) -> bool:
+            if nx and key in self.values:
+                return False
+            self.values[key] = value
+            return True
+
+        async def get(self, key: str) -> str | None:
+            return self.values.get(key)
+
+        async def delete(self, key: str) -> None:
+            self.values.pop(key, None)
+
+    monkeypatch.setattr(settings, "telegram_allowed_user_ids", "42")
+    fake_redis = FakeRedis()
+    app.state.rate_limit_redis = fake_redis
+    dispatches: list[dict[str, object]] = []
+
+    async def dispatch(**kwargs: object) -> dict[str, object]:
+        dispatches.append(kwargs)
+        return {
+            "status": "accepted",
+            "input_kind": "text",
+            "intake_text": str(kwargs["task"]),
+            "run_id": "run-123",
+            "issue_url": "https://github.com/example/repo/issues/12",
+        }
+
+    app.state.telegram_dev_dispatcher = dispatch
+    payload = {
+        "update_id": 321,
+        "message": {"from": {"id": 42}, "chat": {"id": 99}, "text": "/dev fix reconnect"},
+    }
+    headers = {"X-Telegram-Bot-Api-Secret-Token": settings.telegram_webhook_secret}
+
+    unauthorized = {**payload, "update_id": 320, "message": {**payload["message"], "from": {"id": 7}}}
+    assert client.post("/api/v1/webhooks/telegram", json=unauthorized, headers=headers).status_code == 403
+    first = client.post("/api/v1/webhooks/telegram", json=payload, headers=headers)
+    retry = client.post("/api/v1/webhooks/telegram", json=payload, headers=headers)
+    assert first.status_code == 200
+    assert first.json()["issue_url"].endswith("/issues/12")
+    assert retry.json() == first.json()
+    assert len(dispatches) == 1
+    assert dispatches[0] == {"task": "fix reconnect", "update_id": 321, "sender_id": 42, "chat_id": 99}
+
+
+def test_telegram_dev_webhook_fails_closed_without_runner(client: TestClient, monkeypatch) -> None:
+    monkeypatch.setattr(settings, "telegram_allowed_user_ids", "42")
+    app.state.rate_limit_redis = None
+    app.state.telegram_dev_dispatcher = None
+    response = client.post(
+        "/api/v1/webhooks/telegram",
+        json={
+            "update_id": 7,
+            "message": {"from": {"id": 42}, "chat": {"id": 99}, "text": "/dev add tests"},
+        },
+        headers={"X-Telegram-Bot-Api-Secret-Token": settings.telegram_webhook_secret},
     )
+    assert response.status_code == 503
 
 
 def test_phone_dev_webhook_normalizes_text_and_voice_with_mock_stt() -> None:
