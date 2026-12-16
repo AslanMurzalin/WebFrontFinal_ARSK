@@ -1,0 +1,67 @@
+services:
+  - type: web
+    name: qazcord-api-preview
+    runtime: docker
+    region: frankfurt
+    plan: free
+    dockerfilePath: ./Dockerfile.backend
+    dockerContext: .
+    dockerCommand: sh -c 'alembic upgrade head && exec uvicorn webfront.main:app --app-dir src --host 0.0.0.0 --port "$PORT"'
+    autoDeployTrigger: checksPass
+    healthCheckPath: /api/v1/healthz
+    envVars:
+      - key: APP_ENV
+        value: prod
+      - key: CORS_ORIGINS
+        value: https://qazcord-web-preview.onrender.com
+      - key: DATABASE_URL
+        fromDatabase:
+          name: qazcord-preview-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          name: qazcord-preview-redis
+          type: keyvalue
+          property: connectionString
+      - key: JWT_SECRET
+        generateValue: true
+      - key: LIVEKIT_API_SECRET
+        generateValue: true
+      - key: TELEGRAM_WEBHOOK_SECRET
+        generateValue: true
+      - key: S3_SECRET_KEY
+        generateValue: true
+      - key: STORAGE_PROVIDER
+        value: mock
+      - key: VOICE_PROVIDER
+        value: mock
+      - key: TELEGRAM_PROVIDER
+        value: mock
+
+  - type: web
+    name: qazcord-web-preview
+    runtime: docker
+    region: frankfurt
+    plan: free
+    dockerfilePath: ./frontend/Dockerfile
+    dockerContext: .
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: NEXT_PUBLIC_API_URL
+        value: https://qazcord-api-preview.onrender.com
+      - key: NEXT_PUBLIC_WS_URL
+        value: wss://qazcord-api-preview.onrender.com/ws
+
+  - type: keyvalue
+    name: qazcord-preview-redis
+    region: frankfurt
+    plan: free
+    ipAllowList: []
+
+databases:
+  - name: qazcord-preview-db
+    region: frankfurt
+    plan: free
+    postgresMajorVersion: "16"
+    databaseName: webfront
+    user: webfront
