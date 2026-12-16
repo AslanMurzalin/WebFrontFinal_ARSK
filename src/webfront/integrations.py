@@ -46,6 +46,42 @@ class PresignUploadResponse(BaseModel):
     expires_in: int = 300
 
 
+class PhoneDevResult(BaseModel):
+    """Deterministic webhook contract; external Telegram/STT calls stay behind adapters."""
+
+    status: str
+    input_kind: str
+    intake_text: str
+    issue_url: str | None = None
+    preview_url: str | None = None
+    pr_url: str | None = None
+    test_summary: str = "queued; results pending"
+    token_cost: str = "not metered"
+
+
+def transcribe_telegram_voice(voice: dict[str, object]) -> str:
+    """Mock STT adapter used in CI; production workers can replace it without Telegram coupling."""
+    file_id = voice.get("file_id")
+    if not isinstance(file_id, str) or not file_id:
+        raise ValueError("Telegram voice payload requires file_id")
+    return f"[voice:{file_id}]"
+
+
+def build_phone_dev_result(update: dict[str, object]) -> PhoneDevResult:
+    """Normalize text/voice updates into an orchestrator intake response."""
+    message = update.get("message")
+    if not isinstance(message, dict):
+        raise ValueError("Telegram update must contain message")
+    voice = message.get("voice")
+    if isinstance(voice, dict):
+        return PhoneDevResult(status="accepted", input_kind="voice", intake_text=transcribe_telegram_voice(voice))
+    text = message.get("text")
+    if not isinstance(text, str) or not text.strip():
+        raise ValueError("Telegram message requires text or voice")
+    return PhoneDevResult(status="accepted", input_kind="text", intake_text=text.strip())
+    expires_in: int = 300
+
+
 class VoiceTokenResponse(BaseModel):
     token: str
     livekit_url: str
@@ -94,7 +130,7 @@ async def presign_upload(
         content_length=payload.size_bytes,
         expires_in=300,
     )
-    return PresignUploadResponse(attachment_id=attachment_id, upload_url=upload_url)
+    return PresignUploadResponse(attachment_id=attachment_id, upload_url=upload_url, expires_in=300)
 
 
 @router.post("/channels/{channel_id}/voice/token", response_model=VoiceTokenResponse)
@@ -174,11 +210,15 @@ async def create_telegram_link(current_user: User = Depends(get_current_user)) -
 async def telegram_webhook(
     request: Request,
     x_telegram_bot_api_secret_token: str | None = Header(default=None),
-) -> dict[str, str]:
+) -> PhoneDevResult:
     """Verify Telegram webhook secret header and process bot updates."""
     if not x_telegram_bot_api_secret_token or not hmac.compare_digest(
         x_telegram_bot_api_secret_token, settings.telegram_webhook_secret
     ):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid Telegram webhook secret")
-    _ = await request.json()
-    return {"status": "accepted"}
+    update = await request.json()
+    try:
+        result = build_phone_dev_result(update)
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+    return result
