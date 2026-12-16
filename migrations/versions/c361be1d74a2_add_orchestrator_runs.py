@@ -1,7 +1,7 @@
 """Persist orchestrator state, budgets, and append-only run evidence.
 
 Revision ID: c361be1d74a2
-Revises: b402d57c91a3
+Revises: c7f14a8d92b1
 """
 
 from typing import Sequence, Union
@@ -11,7 +11,7 @@ import sqlalchemy as sa
 
 
 revision: str = "c361be1d74a2"
-down_revision: Union[str, None] = "b402d57c91a3"
+down_revision: Union[str, None] = "c7f14a8d92b1"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
