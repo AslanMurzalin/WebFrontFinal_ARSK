@@ -6,6 +6,7 @@ import { browser } from 'k6/browser';
 const tiers = { 1000: 1000, 5000: 5000, 10000: 10000, 25000: 25000, 50000: 50000, 75000: 75000, 100000: 100000 };
 const tier = Number(__ENV.TIER || 1000);
 if (!tiers[tier]) throw new Error(`TIER must be one of ${Object.keys(tiers).join(', ')}`);
+const protocolVUs = tiers[tier];
 const base = __ENV.BASE_URL || 'http://localhost:8000/api/v1';
 const browserBase = __ENV.BROWSER_BASE_URL || base.replace(/\/api\/v1$/, '');
 const think = Number(__ENV.THINK_TIME_SECONDS || 2);
@@ -17,8 +18,8 @@ export const options = {
       executor: 'ramping-vus',
       startVUs: 1,
       stages: [
-        { duration: __ENV.RAMP_UP || '2m', target: Math.min(tier, 1000) },
-        { duration: __ENV.HOLD || '5m', target: Math.min(tier, 1000) },
+        { duration: __ENV.RAMP_UP || '2m', target: protocolVUs },
+        { duration: __ENV.HOLD || '5m', target: protocolVUs },
         { duration: '1m', target: 0 },
       ],
       exec: 'protocolFlow',
