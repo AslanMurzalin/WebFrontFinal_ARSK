@@ -1,0 +1,7 @@
+# Historical synthetic test/config placeholders on PR #81.
+# These values are non-secret fixtures; production secrets are rejected by Settings.validate_prod_secrets.
+7e40ae72d5403c4bead91940d3c5b07326512099:src/webfront/config.py:generic-api-key:6
+7e40ae72d5403c4bead91940d3c5b07326512099:tests/test_health.py:generic-api-key:195
+7e40ae72d5403c4bead91940d3c5b07326512099:tests/test_health.py:generic-api-key:207
+6a1aa9ecebc13c65d320fb272f247111dd87635b:tests/test_integrations.py:generic-api-key:143
+6a1aa9ecebc13c65d320fb272f247111dd87635b:tests/test_integrations.py:generic-api-key:169
