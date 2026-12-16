@@ -5,3 +5,6 @@
 7e40ae72d5403c4bead91940d3c5b07326512099:tests/test_health.py:generic-api-key:207
 6a1aa9ecebc13c65d320fb272f247111dd87635b:tests/test_integrations.py:generic-api-key:143
 6a1aa9ecebc13c65d320fb272f247111dd87635b:tests/test_integrations.py:generic-api-key:169
+df1ee5088f9b800d7d76775332d2e1d73c9278ba:docker-compose.yml:generic-api-key:28
+da0d38ad9737d025875748f5a8253fa0adaaa4ab:docker-compose.yml:generic-api-key:28
+da0d38ad9737d025875748f5a8253fa0adaaa4ab:.env.example:generic-api-key:9
