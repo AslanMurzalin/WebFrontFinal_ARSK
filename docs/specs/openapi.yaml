@@ -590,8 +590,14 @@ paths:
       responses:
         "200":
           description: Accepted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PhoneDevResult"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "422":
+          description: Invalid Telegram update
 
 components:
   securitySchemes:
@@ -1085,3 +1091,29 @@ components:
           format: uri
         expires_in:
           type: integer
+
+    PhoneDevResult:
+      type: object
+      required: [status, input_kind, intake_text, test_summary, token_cost]
+      properties:
+        status:
+          type: string
+          enum: [accepted]
+        input_kind:
+          type: string
+          enum: [text, voice]
+        intake_text:
+          type: string
+        issue_url:
+          type: [string, 'null']
+          format: uri
+        preview_url:
+          type: [string, 'null']
+          format: uri
+        pr_url:
+          type: [string, 'null']
+          format: uri
+        test_summary:
+          type: string
+        token_cost:
+          type: string
