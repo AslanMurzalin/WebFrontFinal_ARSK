@@ -34,16 +34,21 @@
 
 ---
 
-## Что осталось сделать (Следующие шаги по `AGENTS.md`)
+## Открытые issues по приоритету
 
-1. **Исправить OpenAPI drift-check в CI** (`.github/workflows/ci.yml`: путь при `working-directory: frontend` + `openapi-spec-validator`).
-2. **Безопасность WebSocket и RBAC:** проверка доступа на `TYPING_START` и событиях каналов + TDD-тесты и Red-Team QA (IDOR/auth/rate-limit).
-3. **E2E и Quality Gates:** настройка ESLint без интерактива, Playwright E2E-тесты, SAST (`Semgrep`/`Bandit`).
-4. **Инфраструктура и деплой (`.kz`):** Terraform/IaC в `infra/`, hardened Dockerfiles + Trivy, K8s (Helm/Kustomize, `dev`/`prod`, HPA, PDB, PgBouncer), HTTPS/TLS 1.2/1.3 (SSL Labs A/A+).
-5. **Telegram Worker, Phone-to-Dev и AI On-Call Responder:** БД-таблица `telegram_links`, async Redis queue, оркестратор с логами/`$/feature` и read-only AI On-Call Responder.
-6. **Observability & Chaos Game Day:** OpenTelemetry (`trace_id`), RED/USE дашборды, SLO-алерты, >= 2 failure drills, `RUNBOOKS.md`, `postmortem-01.md`, `backup-restore-drill.md`, `finops.md`.
-7. **Нагрузочное тестирование (1K -> 100K VUs):** `k6` + `k6/browser` по 7 тирам (без `/health`-бенчмарков) и отчёт `docs/load-testing/REPORT.md`.
-8. **Кастомные скиллы, CusDev и защита:** 2–3 кастомных `SKILL.md`, >= 15 реальных CusDev-интервью, WTP proof, `unit-economics.md`, `CHANGELOG.md`, `presentation/final_presentation.pdf` и `*-info.md`.
+Проверяемый список и аудит PR/веток ведётся в [docs/agents/ISSUE_PLAN.md](docs/agents/ISSUE_PLAN.md). Issue #74 закрыт после merge PR #82. Issue #75 (текущая работа) имеет рабочее ядро оркестратора; до закрытия ему нужны полный QA, миграционный check и PR.
+
+1. **Security #73:** независимый QA и merge существующего PR #81.
+2. **Feature #75:** оркестратор — persisted graph, бюджеты, retry/lease, worktree и GitHub PR adapter реализованы; live provider/deploy execution остаётся `needs human`.
+3. **Feature #76:** Telegram Phone-to-Dev + STT через mocked contracts; live bot credentials и deploy остаются `needs human`.
+4. **Infrastructure #77:** OTel propagation/logs/dashboards/alerts через конфигурацию и тесты.
+5. **Infrastructure #79:** Ingress/cert-manager/TLS/rate limits; реальный домен и SSL Labs proof остаются `needs human`.
+6. **Load test #78:** k6 + browser suite; семь реальных прогонов и OTel screenshots остаются `not run` без окружения.
+7. **Docs #80:** factual runbooks/templates; interviews, costs, drills, postmortem и PDF оформлять только по проверенным результатам.
+
+## QA и внешние проверки
+
+Не публиковать выдуманные внешние результаты. Для домена/SSL Labs, боевых нагрузочных запусков, реальных CusDev интервью, аварийных учений, облачных deployment и финальной презентации нужны действия человека; код, конфигурация, mock-контракты и точные инструкции можно подготовить в соответствующих issue PR.
 
 ---
 

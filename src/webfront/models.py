@@ -1,7 +1,8 @@
 from datetime import datetime, timezone
+from decimal import Decimal
 from uuid import UUID, uuid4
 
-from sqlalchemy import BigInteger, DateTime, ForeignKey, Index, String, Text, UniqueConstraint
+from sqlalchemy import BigInteger, DateTime, ForeignKey, Index, Integer, Numeric, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from webfront.db import Base
@@ -116,3 +117,45 @@ class Attachment(Base):
     content_type: Mapped[str] = mapped_column(String(128))
     size_bytes: Mapped[int] = mapped_column(BigInteger)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class OrchestratorRun(Base):
+    """Durable state and hard resource budgets for one agent workflow."""
+
+    __tablename__ = "orchestrator_runs"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    issue_number: Mapped[int] = mapped_column(Integer)
+    branch_name: Mapped[str] = mapped_column(String(255))
+    worktree_path: Mapped[str] = mapped_column(Text)
+    node: Mapped[str] = mapped_column(String(40), default="INTAKE")
+    status: Mapped[str] = mapped_column(String(24), default="READY")
+    max_retries: Mapped[int] = mapped_column(Integer, default=2)
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    token_budget: Mapped[int] = mapped_column(Integer)
+    tokens_used: Mapped[int] = mapped_column(Integer, default=0)
+    cost_budget_usd: Mapped[Decimal] = mapped_column(Numeric(12, 6))
+    cost_used_usd: Mapped[Decimal] = mapped_column(Numeric(12, 6), default=Decimal("0"))
+    lease_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class OrchestratorRunEvent(Base):
+    """Append-only timings, transitions, usage, failures, and approval evidence."""
+
+    __tablename__ = "orchestrator_run_events"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    run_id: Mapped[UUID] = mapped_column(
+        ForeignKey("orchestrator_runs.id", ondelete="CASCADE"), index=True
+    )
+    node: Mapped[str] = mapped_column(String(40))
+    outcome: Mapped[str] = mapped_column(String(24))
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    duration_ms: Mapped[int] = mapped_column(Integer)
+    tokens: Mapped[int] = mapped_column(Integer, default=0)
+    cost_usd: Mapped[Decimal] = mapped_column(Numeric(12, 6), default=Decimal("0"))
+    detail: Mapped[str] = mapped_column(Text, default="")
+    approver: Mapped[str | None] = mapped_column(String(255), default=None)
