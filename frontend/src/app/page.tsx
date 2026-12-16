@@ -13,6 +13,10 @@ import {
   type User,
 } from "../api/client";
 import { AuthForm } from "../components/AuthForm";
+import { AppDialog } from "../components/AppDialog";
+import { GuildSettingsDialog } from "../components/GuildSettingsDialog";
+import { AccountSettingsDialog } from "../components/AccountSettingsDialog";
+import { PeopleSearchDialog } from "../components/PeopleSearchDialog";
 import { ChannelSidebar } from "../components/ChannelSidebar";
 import { ChatStage } from "../components/ChatStage";
 import { GuildRail } from "../components/GuildRail";
@@ -21,6 +25,7 @@ import { useVoiceRoom } from "../hooks/useVoiceRoom";
 import { getApiUrl } from "./urls.mjs";
 
 const FOCUS_RING = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400";
+type DialogKind = "createGuild" | "joinInvite" | "createChannel";
 
 export default function HomePage() {
   const [token, setToken] = useState<string | null>(null);
@@ -39,9 +44,21 @@ export default function HomePage() {
   const [uploading, setUploading] = useState(false);
   const [inviteCode, setInviteCode] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [dialogKind, setDialogKind] = useState<DialogKind | null>(null);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [guildMembers, setGuildMembers] = useState<import("../api/openapi").components["schemas"]["GuildMember"][]>([]);
+  const [settingsGuildId, setSettingsGuildId] = useState<string | null>(null);
+  const [accountSettingsOpen, setAccountSettingsOpen] = useState(false);
+  const [peopleSearchOpen, setPeopleSearchOpen] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!toastMessage) return;
+    const timeout = window.setTimeout(() => setToastMessage(null), 5000);
+    return () => window.clearTimeout(timeout);
+  }, [toastMessage]);
 
   useEffect(() => {
     const savedToken = localStorage.getItem("qazcord_token");
@@ -102,14 +119,26 @@ export default function HomePage() {
     [token, refreshSession],
   );
 
+  const handleGuildAccessRevoked = useCallback((guildId: string) => {
+    setGuilds((previous) => {
+      const remaining = previous.filter((guild) => guild.id !== guildId);
+      setActiveGuildId((active) => active === guildId ? (remaining[0]?.id ?? null) : active);
+      return remaining;
+    });
+    setChannels((previous) => previous.filter((channel) => channel.guild_id !== guildId));
+    setActiveChannelId(null);
+    setSettingsGuildId((current) => current === guildId ? null : current);
+  }, []);
+
   const { messages, wsConnected, appendMessage, resetRealtime } = useRealtimeMessages(
     token,
     activeChannelId,
     fetchMessages,
+    handleGuildAccessRevoked,
   );
-
+  const leaveVoice = voice.leaveVoice;
   const logout = useCallback(() => {
-    void voice.leaveVoice();
+    void leaveVoice();
     if (token) {
       void fetch(`${getApiUrl()}/api/v1/auth/logout`, {
         method: "POST",
@@ -124,7 +153,7 @@ export default function HomePage() {
     setUser(null);
     setGuilds([]);
     setChannels([]);
-  }, [token, voice, resetRealtime]);
+  }, [token, leaveVoice, resetRealtime]);
 
   function callApi<P extends ApiPath, M extends ApiMethod<P>>(
     path: P,
@@ -194,47 +223,100 @@ export default function HomePage() {
     }
   }
 
-  async function createGuild() {
-    const name = window.prompt("Server name:");
-    if (!name) return;
-    const g = await callApi("/guilds", "post", { body: { name } });
-    setGuilds((prev) => [...prev, g]);
-    setActiveGuildId(g.id);
-  }
-
-  async function joinByInvite() {
-    const code = window.prompt("Enter invite code:");
-    if (!code) return;
-    try {
-      const g = await callApi("/invites/{code}/join", "post", {
-        pathParams: { code: code.trim() },
+  async function submitDialog(value: string, joinPassword?: string) {
+    if (dialogKind === "createGuild") {
+      const guild = await callApi("/guilds", "post", { body: { name: value, is_public: true } });
+      setGuilds((prev) => [...prev, guild]);
+      setActiveGuildId(guild.id);
+    } else if (dialogKind === "joinInvite") {
+      const guild = await callApi("/invites/{code}/join", "post", {
+        pathParams: { code: value },
+        ...(joinPassword ? { body: { password: joinPassword } } : {}),
       });
-      setGuilds((prev) => (prev.some((x) => x.id === g.id) ? prev : [...prev, g]));
-      setActiveGuildId(g.id);
-    } catch (err) {
-      window.alert(err instanceof Error ? err.message : "Failed to join");
+      setGuilds((prev) => (prev.some((item) => item.id === guild.id) ? prev : [...prev, guild]));
+      setActiveGuildId(guild.id);
+    } else if (dialogKind === "createChannel" && activeGuildId) {
+      const channel = await callApi("/guilds/{guild_id}/channels", "post", {
+        pathParams: { guild_id: activeGuildId },
+        body: { name: value, type: "TEXT" },
+      });
+      setChannels((prev) => [...prev, channel]);
+      setActiveChannelId(channel.id);
     }
-  }
-
-  async function createChannel() {
-    if (!activeGuildId) return;
-    const name = window.prompt("Channel name (e.g. dev):");
-    if (!name) return;
-    const ch = await callApi("/guilds/{guild_id}/channels", "post", {
-      pathParams: { guild_id: activeGuildId },
-      body: { name: name.trim(), type: "TEXT" },
-    });
-    setChannels((prev) => [...prev, ch]);
-    setActiveChannelId(ch.id);
+    setDialogKind(null);
   }
 
   async function createInvite() {
     if (!activeGuildId) return;
-    const inv = await callApi("/guilds/{guild_id}/invites", "post", {
-      pathParams: { guild_id: activeGuildId },
-      body: {},
+    try {
+      const inv = await callApi("/guilds/{guild_id}/invites", "post", {
+        pathParams: { guild_id: activeGuildId },
+        body: {},
+      });
+      setInviteCode(inv.code);
+    } catch (err) {
+      setToastMessage(err instanceof Error ? err.message : "Failed to create invite");
+    }
+  }
+
+  async function openGuildSettings() {
+    if (!activeGuildId) return;
+    try {
+      const members = await callApi("/guilds/{guild_id}/members", "get", {
+        pathParams: { guild_id: activeGuildId },
+      });
+      setGuildMembers(members);
+      setSettingsGuildId(activeGuildId);
+    } catch (err) {
+      setToastMessage(err instanceof Error ? err.message : "Could not load server members");
+    }
+  }
+
+  async function saveGuildSettings(settings: import("../api/openapi").components["schemas"]["GuildSettingsUpdate"]) {
+    if (!settingsGuildId) return;
+    const updated = await callApi("/guilds/{guild_id}/settings", "patch", {
+      pathParams: { guild_id: settingsGuildId },
+      body: settings,
     });
-    setInviteCode(inv.code);
+    setGuilds((previous) => previous.map((guild) => guild.id === updated.id ? updated : guild));
+  }
+
+  async function saveAccountSettings(profile: import("../api/openapi").components["schemas"]["UpdateProfileRequest"]) {
+    const updated = await callApi("/auth/me", "patch", { body: profile });
+    setUser(updated);
+    localStorage.setItem("qazcord_user", JSON.stringify(updated));
+  }
+
+  const searchPeople = useCallback(
+    (query: string) => apiRequest("/users/search", "get", {
+      token,
+      onRefreshSession: refreshSession,
+      onUnauthorized: logout,
+      query: { q: query },
+    }),
+    [token, refreshSession, logout],
+  );
+
+  function insertMention(username: string) {
+    setDraft((previous) => `${previous}${previous && !previous.endsWith(" ") ? " " : ""}@${username} `);
+    setPeopleSearchOpen(false);
+  }
+
+  async function changeGuildMemberRole(userId: string, role: "ADMIN" | "MODERATOR" | "MEMBER") {
+    if (!settingsGuildId) return;
+    const member = await callApi("/guilds/{guild_id}/members/{user_id}/role", "patch", {
+      pathParams: { guild_id: settingsGuildId, user_id: userId },
+      body: { role },
+    });
+    setGuildMembers((previous) => previous.map((item) => item.user_id === userId ? member : item));
+  }
+
+  async function removeGuildMember(userId: string) {
+    if (!settingsGuildId) return;
+    await callApi("/guilds/{guild_id}/members/{user_id}", "delete", {
+      pathParams: { guild_id: settingsGuildId, user_id: userId },
+    });
+    setGuildMembers((previous) => previous.filter((item) => item.user_id !== userId));
   }
 
   async function sendMessage(e: React.FormEvent) {
@@ -247,6 +329,17 @@ export default function HomePage() {
       body: { client_nonce: crypto.randomUUID(), content },
     });
     appendMessage(msg);
+  }
+
+  async function deleteMessage(messageId: string) {
+    if (!activeGuildId) return;
+    try {
+      await callApi("/guilds/{guild_id}/messages/{message_id}", "delete", {
+        pathParams: { guild_id: activeGuildId, message_id: messageId },
+      });
+    } catch (err) {
+      setToastMessage(err instanceof Error ? err.message : "Could not delete message");
+    }
   }
 
   async function uploadAndSendFile(file: File) {
@@ -279,7 +372,7 @@ export default function HomePage() {
       });
       appendMessage(msg);
     } catch (err) {
-      window.alert(err instanceof Error ? err.message : "Failed to upload file");
+      setToastMessage(err instanceof Error ? err.message : "Failed to upload file");
     } finally {
       setUploading(false);
     }
@@ -303,13 +396,81 @@ export default function HomePage() {
   }
 
   const activeGuild = guilds.find((g) => g.id === activeGuildId);
+  const settingsGuild = guilds.find((g) => g.id === settingsGuildId);
   const activeChannel = channels.find((c) => c.id === activeChannelId);
   const textChannels = channels.filter((c) => c.type === "TEXT");
   const voiceChannels = channels.filter((c) => c.type === "VOICE");
   const voiceChannelName = channels.find((c) => c.id === voice.voiceChannelId)?.name ?? "Voice";
+  const dialogConfig = dialogKind === "createGuild"
+    ? {
+        title: "Create a server",
+        description: "Give your community a name. You can change it later.",
+        label: "Server name",
+        placeholder: "My community",
+        submitLabel: "Create server",
+        minLength: 2,
+        maxLength: 64,
+      }
+    : dialogKind === "joinInvite"
+      ? {
+          title: "Join a server",
+          description: "Enter an invite code to join an existing community.",
+          label: "Invite code",
+          placeholder: "Paste invite code",
+          submitLabel: "Join server",
+          minLength: 1,
+          maxLength: 128,
+          passwordLabel: "Server password (if required)",
+        }
+      : dialogKind === "createChannel"
+        ? {
+            title: "Create a channel",
+            description: "Choose a short name for this text channel.",
+            label: "Channel name",
+            placeholder: "e.g. dev",
+            submitLabel: "Create channel",
+            minLength: 1,
+            maxLength: 48,
+          }
+        : null;
 
   return (
-    <div className="h-dvh flex bg-zinc-950 text-zinc-100 overflow-hidden">
+    <div className="relative h-dvh flex bg-zinc-950 text-zinc-100 overflow-hidden">
+      {toastMessage && (
+        <div
+          role="alert"
+          className="absolute right-4 top-4 z-[90] flex max-w-sm items-start gap-3 rounded-xl border border-rose-800/80 bg-zinc-900 px-4 py-3 text-sm text-rose-100 shadow-xl shadow-black/40"
+        >
+          <span className="flex-1">{toastMessage}</span>
+          <button
+            type="button"
+            aria-label="Dismiss notification"
+            onClick={() => setToastMessage(null)}
+            className="-mr-1 -mt-1 rounded p-1 text-rose-200 hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-rose-300"
+          >
+            <span aria-hidden="true">×</span>
+          </button>
+        </div>
+      )}
+      {dialogConfig && (
+        <AppDialog
+          {...dialogConfig}
+          onClose={() => setDialogKind(null)}
+          onSubmit={submitDialog}
+        />
+      )}
+      {settingsGuild && user && (
+        <GuildSettingsDialog
+          key={settingsGuild.id}
+          guild={settingsGuild}
+          user={user}
+          members={guildMembers}
+          onClose={() => setSettingsGuildId(null)}
+          onSave={saveGuildSettings}
+          onChangeRole={changeGuildMemberRole}
+          onRemoveMember={removeGuildMember}
+        />
+      )}
       {menuOpen && (
         <button
           aria-label="Close menu"
@@ -327,8 +488,9 @@ export default function HomePage() {
           guilds={guilds}
           activeGuildId={activeGuildId}
           onSelectGuild={setActiveGuildId}
-          onCreateGuild={createGuild}
-          onJoinByInvite={joinByInvite}
+          onCreateGuild={() => setDialogKind("createGuild")}
+          onJoinByInvite={() => setDialogKind("joinInvite")}
+          onSearchPeople={() => setPeopleSearchOpen(true)}
           focusRing={FOCUS_RING}
         />
 
@@ -342,7 +504,9 @@ export default function HomePage() {
           focusRing={FOCUS_RING}
           onCloseMenu={() => setMenuOpen(false)}
           onCreateInvite={createInvite}
-          onCreateChannel={createChannel}
+          onCreateChannel={() => setDialogKind("createChannel")}
+          onOpenGuildSettings={openGuildSettings}
+          onOpenAccountSettings={() => setAccountSettingsOpen(true)}
           onSelectTextChannel={(id) => {
             setActiveChannelId(id);
             setMenuOpen(false);
@@ -373,7 +537,15 @@ export default function HomePage() {
         onLeaveVoice={voice.leaveVoice}
         onSendMessage={sendMessage}
         onUploadFile={uploadAndSendFile}
+        canModerate={activeGuild?.role === "OWNER" || activeGuild?.role === "ADMIN" || activeGuild?.role === "MODERATOR"}
+        onDeleteMessage={(messageId) => void deleteMessage(messageId)}
       />
+      {accountSettingsOpen && user && (
+        <AccountSettingsDialog user={user} onClose={() => setAccountSettingsOpen(false)} onSave={saveAccountSettings} />
+      )}
+      {peopleSearchOpen && (
+        <PeopleSearchDialog onClose={() => setPeopleSearchOpen(false)} onSearch={searchPeople} onSelect={insertMention} />
+      )}
     </div>
   );
 }

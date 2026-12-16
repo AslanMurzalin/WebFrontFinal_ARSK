@@ -54,3 +54,9 @@ npm run build
 ```
 
 Проверить миграции и соответствие моделей БД можно через `uv run alembic check` после `upgrade head`.
+
+## Агентный оркестратор
+
+`src/webfront/orchestrator.py` содержит сохраняемую в PostgreSQL state machine для issue-to-PR delivery. Она записывает переходы и длительности, ограничивает retries и token/USD budget, резервирует usage до вызова платного провайдера, восстанавливает истёкшие leases и останавливается на human approval перед production. Issue-specific worktrees и GitHub issues/draft PRs выполняются через аргументный вызов Git и `gh`; токены хранятся только в credential store, не в репозитории или журналах.
+
+Миграцию `c361be1d74a2` нужно применить до запуска worker. Provider, DEV deployment и production promotion handlers задаются хостом и должны использовать проверенные credentials и внешнюю авторизацию reviewer. Реальные GitHub/LLM/deploy операции не запускались в локальном QA; core покрыт детерминированными тестами на SQLite и подменённых адаптерах.

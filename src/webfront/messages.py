@@ -38,6 +38,8 @@ class MessageOut(BaseModel):
     id: UUID
     channel_id: UUID
     author_id: UUID
+    author_username: str
+    author_display_name: str
     seq: int
     client_nonce: UUID
     content: str
@@ -58,6 +60,9 @@ async def _attach_files_to_messages(db: AsyncSession, rows: list[Message]) -> li
     if not rows:
         return []
     msg_ids = [m.id for m in rows]
+    author_ids = {m.author_id for m in rows}
+    users = await db.scalars(select(User).where(User.id.in_(author_ids)))
+    users_by_id = {user.id: user for user in users}
     att_rows = list(await db.scalars(select(Attachment).where(Attachment.message_id.in_(msg_ids))))
     by_msg: dict[UUID, list[AttachmentOut]] = {}
     for att in att_rows:
@@ -74,7 +79,19 @@ async def _attach_files_to_messages(db: AsyncSession, rows: list[Message]) -> li
         )
     out: list[MessageOut] = []
     for m in rows:
-        item = MessageOut.model_validate(m)
+        author = users_by_id[m.author_id]
+        item = MessageOut(
+            id=m.id,
+            channel_id=m.channel_id,
+            author_id=m.author_id,
+            author_username=author.username,
+            author_display_name=author.display_name,
+            seq=m.seq,
+            client_nonce=m.client_nonce,
+            content=m.content,
+            reply_to_id=m.reply_to_id,
+            created_at=m.created_at,
+        )
         item.attachments = by_msg.get(m.id, [])
         out.append(item)
     return out

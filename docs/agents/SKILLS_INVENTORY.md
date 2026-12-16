@@ -36,9 +36,10 @@ Latest clean-`HOME` verification log: [clean-home-test.log](./clean-home-test.lo
 
 ## Custom Project Skills (`.agents/skills/`)
 
-Per `AGENTS.md` Section 5, we will author 2–3 custom `SKILL.md` packages tailored to our Discord-clone domain (e.g., WebSocket/LiveKit contract verification, OpenAPI-to-client sync, and Phone-to-Dev / Red-Team QA workflows).
+Per `AGENTS.md` Section 5, we authored 3 custom `SKILL.md` packages tailored to QazCord's domain, each with trigger rules, a step-by-step workflow, a checklist, and a runnable helper script in `bin/`:
 
-| # | Skill | Path | Purpose | Status |
-|---|-------|------|---------|--------|
-| 1 | *TBD* | — | — | Planned |
-| 2 | *TBD* | — | — | Planned |
+| # | Skill | Path | Purpose | Helper Script & Run Evidence |
+|---|-------|------|---------|------------------------------|
+| 1 | `domain-invariants-reviewer` | [SKILL.md](../../.agents/skills/domain-invariants-reviewer/SKILL.md) | Reviews diffs against QazCord invariants (monotonic `seq`, `client_nonce` idempotency, atomic invites, refresh rotation, guild RBAC, WS membership) | [check-guild-rbac.py](../../.agents/skills/domain-invariants-reviewer/bin/check-guild-rbac.py) · [Run log](./skill-runs/domain-invariants-reviewer.log) |
+| 2 | `openapi-drift-auditor` | [SKILL.md](../../.agents/skills/openapi-drift-auditor/SKILL.md) | Compares FastAPI schema, `docs/specs/openapi.yaml`, and `frontend/src/api/openapi.d.ts` and prints exact regeneration commands | [audit-openapi-drift.mjs](../../.agents/skills/openapi-drift-auditor/bin/audit-openapi-drift.mjs) · [Run log](./skill-runs/openapi-drift-auditor.log) |
+| 3 | `load-test-bottleneck-analyzer` | [SKILL.md](../../.agents/skills/load-test-bottleneck-analyzer/SKILL.md) | Parses k6 JSON summaries + DB/OTel metrics (or static repo readiness) into ranked N+1, index, pool, and cache bottlenecks | [analyze-k6-bottlenecks.py](../../.agents/skills/load-test-bottleneck-analyzer/bin/analyze-k6-bottlenecks.py) · [Run log](./skill-runs/load-test-bottleneck-analyzer.log) |

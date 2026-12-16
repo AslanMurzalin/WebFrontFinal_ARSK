@@ -21,7 +21,7 @@ A **lightweight, always-available community & voice hub** designed as a fast, lo
 
 ## 2. Target Personas (V1)
 
-- **Squad Lead / Admin:** Creates a Guild, sets up text/voice channels, shares a 1-click invite link in Telegram/WhatsApp, moderates members (`OWNER` / `MODERATOR`).
+- **Server roles:** `OWNER > ADMIN > MODERATOR > MEMBER`. The creator is the owner. Owners appoint admins; owners and admins manage server settings; moderators remove members and their messages. Admins can keep managing a server when its owner is unavailable.
 - **Squad Member:** Joins via invite link in `< 15s`, chats in text channels, drops into voice rooms, uploads screenshots/files, and gets pinged on Telegram when away.
 
 ---
@@ -30,12 +30,19 @@ A **lightweight, always-available community & voice hub** designed as a fast, lo
 
 ### FR-1: Authentication & Session Management — `partial`
 - Users can register with email + username + password (Argon2id), log in, refresh tokens via HttpOnly cookie/rotating refresh token, and log out. (`done` in `src/webfront/auth.py`, `src/webfront/security.py`)
+- Users can update their unique username, display name, and password in account settings; password changes verify the current password and revoke other refresh sessions. (`done` in `src/webfront/auth.py`)
 - **AC-1.1 (`partial`):** Given valid credentials, `POST /api/v1/auth/login` returns a JWT access token and sets/rotates a revocable refresh token. **Discrepancy:** PRD specifies 15-min TTL, while `src/webfront/security.py` currently sets `ACCESS_TOKEN_TTL_SECONDS = 86400` (24 hours).
 - **AC-1.2 (`done`):** Given a revoked or expired refresh token, `POST /api/v1/auth/refresh` returns `401 Unauthorized`.
 
-### FR-2: Guilds, RBAC & Atomic Invites — `done`
+### FR-7: User Discovery & Mentions — `partial`
+- Authenticated users can search by unique username prefix using `GET /api/v1/users/search`; email addresses are not included in results.
+- Selecting a result inserts `@username` into the message draft, and message views style username mentions.
+- Friend requests and server-specific nicknames are future work.
+
+### FR-2: Guilds, RBAC & Atomic Invites — `partial`
 - Users can create a Guild (automatically assigned `OWNER` + default `#general` text channel + `Lounge` voice channel). (`done` in `src/webfront/guilds.py`)
-- `OWNER` and `MODERATOR` can generate invite codes with optional `max_uses` and `expires_at`. (`done`)
+- `OWNER`, `ADMIN`, and `MODERATOR` can generate invite codes with optional `max_uses` and `expires_at`. (`done`)
+- Server visibility, password protection, member limits, member administration, and role hierarchy are implemented by migration `c7f14a8d92b1` and the guild settings endpoints/UI. (`done`)
 - **AC-2.1 (`done`):** Given an invite with `max_uses=1`, two concurrent `POST /api/v1/invites/{code}/join` requests result in exactly one `200 OK` and one `409 Conflict` / `410 Gone`.
 - **AC-2.2 (`done`):** Given a `MEMBER` user attempting to delete a channel or kick a user, the API returns `403 Forbidden`.
 
@@ -60,6 +67,15 @@ A **lightweight, always-available community & voice hub** designed as a fast, lo
 - Users can generate a one-time link code (`POST /api/v1/integrations/telegram/link`) and send `/start <code>` to the Telegram bot to bind their `telegram_chat_id`. (`partial`: `src/webfront/integrations.py` uses in-memory `_tg_link_codes`; `telegram_links` ORM table is `not started`)
 - Offline `@mentions` enqueue an async job that delivers a Telegram message with a deep-link to the channel. (`not started`)
 - **AC-6.1 (`not started`):** Telegram delivery failures (`429`/`5xx`) retry asynchronously with exponential backoff + jitter and never block `POST /messages`.
+
+### FR-7: Issue-to-Production Agent Orchestrator — `partial` (Issue #75)
+- Persist each run's current graph node, bounded retries, token/USD budgets, branch, and worktree in PostgreSQL; append timings, outcomes, usage, and approval evidence to the run event log. (`done` in `src/webfront/orchestrator.py` + migration `c361be1d74a2`)
+- Execute the ordered graph `INTAKE -> PM_SPEC -> ARCHITECT_REVIEW -> DEV -> QA_SECURITY -> DEPLOY_DEV -> PR_EVIDENCE -> HUMAN_APPROVAL -> PROMOTE_PROD`. Adapters are injected for model, QA, and deployment providers; no provider secrets are stored in the run database. (`partial`: core graph and injectable handler boundaries are implemented; real agent/deploy adapters are not configured here)
+- Reserve worst-case token/USD usage before metered calls, enforce a per-run retry cap, recover expired execution leases, and charge unreported reservations conservatively. (`done` in `src/webfront/orchestrator.py`)
+- Keep production promotion inaccessible until a named human reviewer approves with a reason. Rejected runs are terminal. (`done` in the core state machine; host authentication of the approver identity remains an integration responsibility)
+- Create/link GitHub issues, allocate issue-specific worktrees/branches, and create draft PRs that include `Closes #<issue>` and supplied QA evidence through the argv-only GitHub CLI adapter. (`partial`: adapter implemented; live GitHub calls depend on a valid `gh` login)
+- **AC-7.1 (`done`):** State transitions, logs, token/cost budgets, retry handling, approval gating, migrations, issue/PR command construction, and branch path isolation have deterministic automated tests.
+- **AC-7.2 (`partial`):** Live provider execution, deployment to DEV, GitHub PR creation, and production promotion remain unrun until configured in a real deployment.
 
 ---
 

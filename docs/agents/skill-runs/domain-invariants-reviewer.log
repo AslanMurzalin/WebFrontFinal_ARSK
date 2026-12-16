@@ -1,0 +1,9 @@
+[OK]      src\webfront\guilds.py:117 update_voice_node (/guilds/{guild_id}/voice-node)
+[OK]      src\webfront\guilds.py:135 list_channels (/guilds/{guild_id}/channels)
+[OK]      src\webfront\guilds.py:148 create_channel (/guilds/{guild_id}/channels)
+[OK]      src\webfront\guilds.py:163 create_invite (/guilds/{guild_id}/invites)
+[OK]      src\webfront\integrations.py:96 create_voice_token (/channels/{channel_id}/voice/token)
+[OK]      src\webfront\messages.py:84 list_messages (/{channel_id}/messages)
+[OK]      src\webfront\messages.py:108 create_message (/{channel_id}/messages)
+
+Summary: 7 covered, 0 missing RBAC check(s).

@@ -1,0 +1,8 @@
+[INFO] No k6 JSON summary or OTel metrics export provided; running static repo readiness audit.
+[OK] Composite/unique index definitions present in src/webfront/models.py.
+1. [HIGH] Pool exhaustion risk: src/webfront/db.py uses default SQLAlchemy pool sizing (no explicit pool_size/max_overflow)
+   Fix: Set explicit pool_size, max_overflow, and pool_pre_ping in create_async_engine() and pair with PgBouncer.
+2. [MEDIUM] N+1 query risk: src/webfront/messages.py does not use selectinload/joinedload
+   Fix: Eager-load attachments/authors in list_messages() to avoid per-message round trips at scale.
+
+Static readiness audit complete: 2 potential bottleneck(s) flagged.

@@ -118,3 +118,11 @@ All frames are JSON envelopes (`trace_id` propagation is `not started`):
 - Every incoming HTTP request and WebSocket frame extracts or generates a W3C `traceparent` (`trace_id`). (`not started`)
 - Structured JSON logs include `timestamp`, `level`, `service`, `trace_id`, `user_id` (nullable), and `latency_ms`. (`not started`)
 - **RED Metrics** (Rate, Errors, Duration) per route + WS connection/fan-out gauges exported via OTLP. (`partial`: minimal `/metrics` Prometheus `webfront_up` gauge `done`; OTLP RED metrics `not started`)
+
+## 6. Issue-to-Production Orchestrator — `partial` (Issue #75)
+- `src/webfront/orchestrator.py` owns a persisted graph of intake, PM/spec, architecture review, development, QA/security, DEV deployment, PR evidence, human approval, and production promotion nodes.
+- `orchestrator_runs` stores current node, status, per-run retry/token/USD budgets, branch/worktree, and an expiring worker lease. `orchestrator_run_events` stores append-only stage outcomes, timings, token/cost deltas, errors, and approval/rejection evidence. Migration: `c361be1d74a2`.
+- `UsageMeter.reserve()` must be called with a worst-case allowance before metered provider work, then `record()` settles actual usage. Unsettled reservations fail closed and are charged at the reservation ceiling. Retry count and run budgets are enforced before returning to a handler.
+- `GitWorktreeManager` allocates a unique worktree below a configured root. `GitHubCli` uses argument arrays and the `gh` credential store to create/link issues and evidence-bearing draft PRs; no token is persisted in run records.
+- Production is paused at `HUMAN_APPROVAL`. Approval requires a reviewer identity and reason; rejection ends the run. The host must authenticate that identity before calling the approval method.
+- **Status:** core persistence, transitions, retries, budgets, leases, GitHub/worktree command construction, and approval gate are implemented and tested with SQLite/fakes. Real LLM provider adapters, DEV deployment credentials, live GitHub calls, and PROD promotion are `not run` / `needs human`.
