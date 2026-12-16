@@ -1,0 +1,10 @@
+{
+  "title": "QazCord RED/USE",
+  "schemaVersion": 39,
+  "panels": [
+    {"type": "timeseries", "title": "Request rate", "targets": [{"expr": "rate(webfront_http_requests_total[5m])"}]},
+    {"type": "timeseries", "title": "Error rate", "targets": [{"expr": "rate(webfront_http_errors_total[5m])"}]},
+    {"type": "timeseries", "title": "Request duration", "targets": [{"expr": "rate(webfront_http_duration_ms_sum[5m])"}]},
+    {"type": "timeseries", "title": "Service availability", "targets": [{"expr": "webfront_up"}]}
+  ]
+}

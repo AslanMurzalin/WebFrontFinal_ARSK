@@ -13,6 +13,7 @@ from webfront.db import engine
 from webfront.guilds import router as guilds_router
 from webfront.integrations import router as integrations_router
 from webfront.messages import router as messages_router
+from webfront.observability import TraceContextMiddleware, metrics_state
 from webfront.storage import ensure_bucket_ready
 from webfront.ws import broadcaster, router as ws_router
 
@@ -61,6 +62,7 @@ app = FastAPI(
     openapi_url="/api/v1/openapi.json",
     lifespan=lifespan,
 )
+app.add_middleware(TraceContextMiddleware)
 configure_cors(app, settings.parsed_cors_origins(), app_env=settings.app_env)
 app.include_router(auth_router)
 app.include_router(users_router)
@@ -79,7 +81,15 @@ async def healthz() -> dict[str, str]:
 @app.get("/metrics", response_class=PlainTextResponse)
 async def metrics() -> str:
     """Minimal Prometheus-compatible metrics endpoint."""
-    return "# HELP webfront_up Service up indicator\n# TYPE webfront_up gauge\nwebfront_up 1\n"
+    requests = metrics_state["requests"]
+    errors = metrics_state["errors"]
+    duration = metrics_state["duration_ms"]
+    return (
+        "# HELP webfront_up Service up indicator\n# TYPE webfront_up gauge\nwebfront_up 1\n"
+        f"webfront_http_requests_total {requests}\n"
+        f"webfront_http_errors_total {errors}\n"
+        f"webfront_http_duration_ms_sum {duration:.3f}\n"
+    )
 
 
 @app.get("/api/v1/readyz")
