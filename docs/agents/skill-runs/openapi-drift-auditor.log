@@ -1,0 +1,41 @@
+
+=== FastAPI vs docs/specs/openapi.yaml contract test ===
+============================= test session starts =============================
+platform win32 -- Python 3.15.0, pytest-9.2.0, pluggy-1.7.0 -- C:\Users\rusla\WebFrontFinal\.venv\Scripts\python.exe
+cachedir: .pytest_cache
+rootdir: C:\Users\rusla\WebFrontFinal
+configfile: pyproject.toml
+plugins: anyio-4.16.0
+collecting ... collected 1 item
+
+tests/test_openapi_contract.py::test_openapi_paths_methods_params_schemas_and_codes_match_fastapi PASSED [100%]
+
+============================== 1 passed in 1.74s ==============================
+[PASS] FastAPI vs docs/specs/openapi.yaml contract test
+
+=== OpenAPI 3.1 spec validator ===
+docs/specs/openapi.yaml: OK
+[PASS] OpenAPI 3.1 spec validator
+
+=== Frontend openapi.d.ts freshness check ===
+
+> webfront-client@0.1.0 openapi:check
+> npm run openapi:generate && git diff --exit-code -- src/api/openapi.d.ts
+
+
+> webfront-client@0.1.0 openapi:generate
+> openapi-typescript ../docs/specs/openapi.yaml -o src/api/openapi.d.ts
+
+✨ openapi-typescript 7.13.0
+🚀 ../docs/specs/openapi.yaml → src/api/openapi.d.ts [63.9ms]
+node : warning: in the working copy of 'frontend/src/api/openapi.d.ts', LF will be replaced by CRLF the next time Git 
+touches it
+At line:3 char:1
++ node .agents/skills/openapi-drift-auditor/bin/audit-openapi-drift.mjs ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (warning: in the... Git touches it:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+[PASS] Frontend openapi.d.ts freshness check
+
+OpenAPI Drift Audit Summary: 3/3 checks passed.
