@@ -16,12 +16,24 @@ resource "aws_subnet" "private_a" {
   vpc_id            = aws_vpc.main.id
   cidr_block        = "10.20.1.0/24"
   availability_zone = "${var.aws_region}a"
+
+  tags = {
+    Name                                             = "${local.name_prefix}-private-a"
+    "kubernetes.io/role/internal-elb"                = "1"
+    "kubernetes.io/cluster/${local.name_prefix}-eks" = "shared"
+  }
 }
 
 resource "aws_subnet" "private_b" {
   vpc_id            = aws_vpc.main.id
   cidr_block        = "10.20.2.0/24"
   availability_zone = "${var.aws_region}b"
+
+  tags = {
+    Name                                             = "${local.name_prefix}-private-b"
+    "kubernetes.io/role/internal-elb"                = "1"
+    "kubernetes.io/cluster/${local.name_prefix}-eks" = "shared"
+  }
 }
 
 resource "aws_subnet" "public_a" {
@@ -29,6 +41,12 @@ resource "aws_subnet" "public_a" {
   cidr_block              = "10.20.10.0/24"
   availability_zone       = "${var.aws_region}a"
   map_public_ip_on_launch = true
+
+  tags = {
+    Name                                             = "${local.name_prefix}-public-a"
+    "kubernetes.io/role/elb"                         = "1"
+    "kubernetes.io/cluster/${local.name_prefix}-eks" = "shared"
+  }
 }
 
 resource "aws_subnet" "public_b" {
@@ -36,6 +54,12 @@ resource "aws_subnet" "public_b" {
   cidr_block              = "10.20.11.0/24"
   availability_zone       = "${var.aws_region}b"
   map_public_ip_on_launch = true
+
+  tags = {
+    Name                                             = "${local.name_prefix}-public-b"
+    "kubernetes.io/role/elb"                         = "1"
+    "kubernetes.io/cluster/${local.name_prefix}-eks" = "shared"
+  }
 }
 
 resource "aws_internet_gateway" "main" {
@@ -133,6 +157,11 @@ resource "aws_eks_cluster" "main" {
   name     = "${local.name_prefix}-eks"
   role_arn = aws_iam_role.eks_cluster.arn
 
+  access_config {
+    authentication_mode                         = "API_AND_CONFIG_MAP"
+    bootstrap_cluster_creator_admin_permissions = true
+  }
+
   vpc_config {
     subnet_ids = [aws_subnet.private_a.id, aws_subnet.private_b.id]
   }
@@ -194,17 +223,19 @@ resource "aws_db_subnet_group" "postgres" {
 }
 
 resource "aws_db_instance" "postgres" {
-  identifier                  = "${local.name_prefix}-postgres"
-  engine                      = "postgres"
-  engine_version              = "16.4"
-  instance_class              = "db.t4g.micro"
-  allocated_storage           = 20
-  db_name                     = "webfront"
-  username                    = var.db_username
-  manage_master_user_password = true
-  db_subnet_group_name        = aws_db_subnet_group.postgres.name
-  backup_retention_period     = 7
-  skip_final_snapshot         = true
+  identifier              = "${local.name_prefix}-postgres"
+  engine                  = "postgres"
+  engine_version          = "16"
+  instance_class          = "db.t4g.micro"
+  allocated_storage       = 20
+  storage_encrypted       = true
+  db_name                 = "webfront"
+  username                = var.db_username
+  password                = random_password.db.result
+  db_subnet_group_name    = aws_db_subnet_group.postgres.name
+  vpc_security_group_ids  = [aws_security_group.data.id]
+  backup_retention_period = 7
+  skip_final_snapshot     = true
 }
 
 resource "aws_elasticache_subnet_group" "redis" {
@@ -220,11 +251,13 @@ resource "aws_elasticache_cluster" "redis" {
   num_cache_nodes      = 1
   parameter_group_name = "default.redis7"
   subnet_group_name    = aws_elasticache_subnet_group.redis.name
+  security_group_ids   = [aws_security_group.data.id]
 }
 
 resource "aws_ecr_repository" "backend" {
   name                 = "${local.name_prefix}-backend"
   image_tag_mutability = "IMMUTABLE"
+  force_delete         = true
 
   image_scanning_configuration {
     scan_on_push = true
@@ -234,6 +267,7 @@ resource "aws_ecr_repository" "backend" {
 resource "aws_ecr_repository" "frontend" {
   name                 = "${local.name_prefix}-frontend"
   image_tag_mutability = "IMMUTABLE"
+  force_delete         = true
 
   image_scanning_configuration {
     scan_on_push = true
@@ -241,7 +275,8 @@ resource "aws_ecr_repository" "frontend" {
 }
 
 resource "aws_s3_bucket" "media" {
-  bucket = "${local.name_prefix}-media-attachments"
+  bucket        = "${local.name_prefix}-media-attachments"
+  force_destroy = true
 }
 
 resource "aws_s3_bucket_public_access_block" "media" {
@@ -254,12 +289,6 @@ resource "aws_s3_bucket_public_access_block" "media" {
 
 resource "aws_route53_zone" "primary" {
   name = var.domain_name
-}
-
-resource "aws_acm_certificate" "wildcard" {
-  domain_name               = var.domain_name
-  subject_alternative_names = ["*.${var.domain_name}"]
-  validation_method         = "DNS"
 }
 
 resource "aws_iam_openid_connect_provider" "github" {

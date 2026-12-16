@@ -1,0 +1,204 @@
+name: Deploy to EKS
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "docs/**"
+      - "presentation/**"
+      - "**.md"
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Target environment
+        type: choice
+        options: [prod, dev]
+        default: prod
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: deploy-${{ inputs.environment || 'prod' }}
+  cancel-in-progress: false
+
+env:
+  ENV_NAME: ${{ inputs.environment || 'prod' }}
+  AWS_REGION: ${{ vars.AWS_REGION }}
+  DOMAIN: ${{ vars.DOMAIN }}
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS credentials (OIDC, no static keys)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Log in to ECR
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Compute names
+        run: |
+          if [ "$ENV_NAME" = "prod" ]; then
+            echo "APP_HOST=app.$DOMAIN" >> "$GITHUB_ENV"
+            echo "API_HOST=api.$DOMAIN" >> "$GITHUB_ENV"
+          else
+            echo "APP_HOST=dev.$DOMAIN" >> "$GITHUB_ENV"
+            echo "API_HOST=api-dev.$DOMAIN" >> "$GITHUB_ENV"
+          fi
+          echo "NAMESPACE=qazcord-$ENV_NAME" >> "$GITHUB_ENV"
+          echo "BACKEND_REPO=qazcord-prod-backend" >> "$GITHUB_ENV"
+          echo "FRONTEND_REPO=qazcord-prod-frontend" >> "$GITHUB_ENV"
+          echo "SHORT_SHA=${GITHUB_SHA::12}" >> "$GITHUB_ENV"
+
+      - name: Build and push backend image
+        env:
+          REGISTRY: ${{ steps.ecr.outputs.registry }}
+        run: |
+          IMAGE="$REGISTRY/$BACKEND_REPO:$SHORT_SHA"
+          if aws ecr describe-images --repository-name "$BACKEND_REPO" --image-ids imageTag="$SHORT_SHA" >/dev/null 2>&1; then
+            echo "Backend image $SHORT_SHA already exists (tags are immutable), reusing"
+          else
+            docker build -f Dockerfile.backend -t "$IMAGE" .
+            docker push "$IMAGE"
+          fi
+          echo "BACKEND_IMAGE=$IMAGE" >> "$GITHUB_ENV"
+
+      - name: Build and push frontend image
+        env:
+          REGISTRY: ${{ steps.ecr.outputs.registry }}
+        run: |
+          TAG="$SHORT_SHA-$ENV_NAME"
+          IMAGE="$REGISTRY/$FRONTEND_REPO:$TAG"
+          if aws ecr describe-images --repository-name "$FRONTEND_REPO" --image-ids imageTag="$TAG" >/dev/null 2>&1; then
+            echo "Frontend image $TAG already exists (tags are immutable), reusing"
+          else
+            docker build -f frontend/Dockerfile \
+              --build-arg NEXT_PUBLIC_API_URL="https://$API_HOST" \
+              --build-arg NEXT_PUBLIC_WS_URL="wss://$API_HOST/ws" \
+              -t "$IMAGE" .
+            docker push "$IMAGE"
+          fi
+          echo "FRONTEND_IMAGE=$IMAGE" >> "$GITHUB_ENV"
+
+      - name: Connect to the cluster
+        run: aws eks update-kubeconfig --region "$AWS_REGION" --name "${{ vars.EKS_CLUSTER_NAME }}"
+
+      - name: Create Kubernetes secrets from AWS Secrets Manager
+        run: |
+          SECRET_JSON=$(aws secretsmanager get-secret-value --secret-id "${{ vars.APP_SECRET_NAME }}" --query SecretString --output text)
+          for key in $(echo "$SECRET_JSON" | jq -r 'keys[]'); do
+            echo "::add-mask::$(echo "$SECRET_JSON" | jq -r --arg k "$key" '.[$k]')"
+          done
+          j() { echo "$SECRET_JSON" | jq -r ".$1"; }
+
+          DB_NAME=$(j db_name)
+          REDIS_URL=$(j redis_url)
+          DATABASE_URL=$(j database_url)
+          if [ "$ENV_NAME" = "dev" ]; then
+            DB_NAME="webfront_dev"
+            DATABASE_URL="${DATABASE_URL%/*}/$DB_NAME"
+            REDIS_URL="${REDIS_URL%/*}/1"
+          fi
+          echo "DB_NAME=$DB_NAME" >> "$GITHUB_ENV"
+
+          kubectl create namespace "$NAMESPACE" --dry-run=client -o yaml | kubectl apply -f -
+
+          umask 077
+          cat > "$RUNNER_TEMP/app.env" <<ENV
+          APP_ENV=prod
+          CORS_ORIGINS=https://$APP_HOST
+          DATABASE_URL=$DATABASE_URL
+          REDIS_URL=$REDIS_URL
+          JWT_SECRET=$(j jwt_secret)
+          VOICE_PROVIDER=mock
+          LIVEKIT_API_SECRET=$(j livekit_api_secret)
+          TELEGRAM_PROVIDER=mock
+          TELEGRAM_WEBHOOK_SECRET=$(j telegram_webhook_secret)
+          STORAGE_PROVIDER=s3
+          S3_BUCKET=$(j s3_bucket)
+          S3_REGION=$(j s3_region)
+          S3_ENDPOINT_URL=https://s3.$(j s3_region).amazonaws.com
+          S3_ACCESS_KEY=$(j s3_access_key)
+          S3_SECRET_KEY=$(j s3_secret_key)
+          ENV
+          kubectl -n "$NAMESPACE" create secret generic qazcord-secrets \
+            --from-env-file="$RUNNER_TEMP/app.env" --dry-run=client -o yaml | kubectl apply -f -
+
+          cat > "$RUNNER_TEMP/pgb.env" <<ENV
+          DB_HOST=$(j db_host)
+          DB_USER=$(j db_user)
+          DB_PASSWORD=$(j db_password)
+          DB_NAME=$DB_NAME
+          AUTH_TYPE=scram-sha-256
+          SERVER_TLS_SSLMODE=require
+          ENV
+          kubectl -n "$NAMESPACE" create secret generic qazcord-pgbouncer-secrets \
+            --from-env-file="$RUNNER_TEMP/pgb.env" --dry-run=client -o yaml | kubectl apply -f -
+
+          if [ "$ENV_NAME" = "dev" ]; then
+            echo "DEV_DB_HOST=$(j db_host)" >> "$GITHUB_ENV"
+            echo "DEV_DB_USER=$(j db_user)" >> "$GITHUB_ENV"
+            echo "DEV_DB_PASSWORD=$(j db_password)" >> "$GITHUB_ENV"
+          fi
+          rm -f "$RUNNER_TEMP/app.env" "$RUNNER_TEMP/pgb.env"
+
+      - name: Create dev database if missing
+        if: env.ENV_NAME == 'dev'
+        run: |
+          kubectl -n "$NAMESPACE" delete pod createdb --ignore-not-found
+          kubectl -n "$NAMESPACE" run createdb --restart=Never --image=postgres:16-alpine \
+            --env=PGSSLMODE=require --env=PGPASSWORD="$DEV_DB_PASSWORD" --command -- \
+            sh -c "psql -h $DEV_DB_HOST -U $DEV_DB_USER -d postgres -tc \"SELECT 1 FROM pg_database WHERE datname='webfront_dev'\" | grep -q 1 || psql -h $DEV_DB_HOST -U $DEV_DB_USER -d postgres -c 'CREATE DATABASE webfront_dev'"
+          kubectl -n "$NAMESPACE" wait --for=jsonpath='{.status.phase}'=Succeeded pod/createdb --timeout=120s
+          kubectl -n "$NAMESPACE" delete pod createdb --ignore-not-found
+
+      - name: Run database migrations (pre-deploy job)
+        run: |
+          export JOB_SUFFIX="$SHORT_SHA-${GITHUB_RUN_ATTEMPT}"
+          envsubst < infra/k8s/jobs/migrate-job.yaml | kubectl apply -f -
+          if ! kubectl -n "$NAMESPACE" wait --for=condition=complete "job/qazcord-migrate-$JOB_SUFFIX" --timeout=300s; then
+            kubectl -n "$NAMESPACE" logs "job/qazcord-migrate-$JOB_SUFFIX" --tail=100 || true
+            echo "Migration failed, deployment aborted (running version is untouched)"
+            exit 1
+          fi
+
+      - name: Apply manifests
+        run: |
+          cd "infra/k8s/overlays/$ENV_NAME"
+          cat >> kustomization.yaml <<KUSTOM
+          images:
+            - name: qazcord-backend
+              newName: ${BACKEND_IMAGE%:*}
+              newTag: ${BACKEND_IMAGE##*:}
+            - name: qazcord-frontend
+              newName: ${FRONTEND_IMAGE%:*}
+              newTag: ${FRONTEND_IMAGE##*:}
+          KUSTOM
+          tail -9 kustomization.yaml
+          kubectl apply -k .
+
+      - name: Wait for rollout (roll back on failure)
+        run: |
+          if ! kubectl -n "$NAMESPACE" rollout status deploy/qazcord-backend --timeout=300s \
+             || ! kubectl -n "$NAMESPACE" rollout status deploy/qazcord-frontend --timeout=300s; then
+            echo "Rollout failed, rolling back"
+            kubectl -n "$NAMESPACE" rollout undo deploy/qazcord-backend || true
+            kubectl -n "$NAMESPACE" rollout undo deploy/qazcord-frontend || true
+            exit 1
+          fi
+
+      - name: Smoke test
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fsS "https://$API_HOST/api/v1/readyz"; then echo; exit 0; fi
+            echo "waiting for https://$API_HOST (DNS/certificate may still be provisioning)..."; sleep 10
+          done
+          echo "Smoke test failed"; exit 1

@@ -18,17 +18,16 @@ metadata:
       more_set_headers "X-Frame-Options: DENY";
       more_set_headers "Referrer-Policy: strict-origin-when-cross-origin";
       more_set_headers "Permissions-Policy: geolocation=(), microphone=(), camera=()";
+      more_set_headers "Content-Security-Policy: frame-ancestors 'none'";
 spec:
   ingressClassName: nginx
   tls:
     - hosts:
-        - app.qazcord.kz
-        - api.qazcord.kz
-        - dev.qazcord.kz
-        - obs.qazcord.kz
+        - app.qazcord.site
+        - api.qazcord.site
       secretName: qazcord-tls
   rules:
-    - host: app.qazcord.kz
+    - host: app.qazcord.site
       http:
         paths:
           - path: /
@@ -38,27 +37,7 @@ spec:
                 name: qazcord-frontend
                 port:
                   number: 3000
-    - host: api.qazcord.kz
-      http:
-        paths:
-          - path: /
-            pathType: Prefix
-            backend:
-              service:
-                name: qazcord-backend
-                port:
-                  number: 8000
-    - host: dev.qazcord.kz
-      http:
-        paths:
-          - path: /
-            pathType: Prefix
-            backend:
-              service:
-                name: qazcord-frontend
-                port:
-                  number: 3000
-    - host: obs.qazcord.kz
+    - host: api.qazcord.site
       http:
         paths:
           - path: /
