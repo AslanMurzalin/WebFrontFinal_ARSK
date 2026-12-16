@@ -17,3 +17,6 @@ long WebSocket proxy timeouts.
 
 Validation that does not require a cluster: `kubectl kustomize infra/k8s/overlays/dev`
 and `kubectl kustomize infra/k8s/overlays/prod`.
+
+Status: **partial** until a human performs DNS/ACME provisioning and attaches the
+real SSL Labs screenshot; no external result is claimed here.
