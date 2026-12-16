@@ -6,3 +6,5 @@ verified human-only evidence (interviews, domain/TLS proof, real load metrics, a
 Create the final PDF after those artifacts are completed; do not replace them with invented data.
 
 Issue status: **partial** until the human-only evidence listed above is supplied.
+
+Final issue #80 handoff: attach verified evidence before claiming completion.
