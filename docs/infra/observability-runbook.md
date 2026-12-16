@@ -9,3 +9,6 @@ content are deliberately excluded.
 templates. SQLAlchemy/Redis exporter wiring and a live collector require deployment
 configuration and are **partial / needs human**; no live traces, dashboards, or SLO
 measurements are claimed here.
+
+Status: **partial** until a collector, SQLAlchemy/Redis exporters, and production
+dashboards are deployed and measured by a human operator.
