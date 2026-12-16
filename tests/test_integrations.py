@@ -117,3 +117,137 @@ def test_voice_upload_and_telegram_integrations(client: TestClient) -> None:
         ).status_code
         == 200
     )
+
+
+def test_ensure_bucket_ready_uses_configured_cors_origins(monkeypatch) -> None:
+    from webfront import storage
+    from webfront.config import Settings
+
+    cors_calls: list[dict] = []
+
+    class FakeS3Client:
+        def head_bucket(self, Bucket: str) -> None:
+            return None
+
+        def put_bucket_cors(self, Bucket: str, CORSConfiguration: dict) -> None:
+            cors_calls.append({"Bucket": Bucket, "CORSConfiguration": CORSConfiguration})
+
+    monkeypatch.setattr(storage, "get_s3_client", lambda: FakeS3Client())
+
+    prod_settings = Settings(
+        app_env="prod",
+        storage_provider="s3",
+        cors_origins="https://app.qazcord.kz, https://dev.qazcord.kz",
+        jwt_secret="prod-jwt-secret-value-at-least-32-chars-long",
+        livekit_api_secret="prod-livekit-secret-value-at-least-32-chars",
+        telegram_webhook_secret="prod-telegram-secret-at-least-32-chars-long",
+        s3_secret_key="prod-s3-secret-key-value-at-least-32-chars",
+    )
+    monkeypatch.setattr(storage, "settings", prod_settings)
+    storage.ensure_bucket_ready()
+    assert len(cors_calls) == 1
+    allowed = cors_calls[0]["CORSConfiguration"]["CORSRules"][0]["AllowedOrigins"]
+    assert allowed == ["https://app.qazcord.kz", "https://dev.qazcord.kz"]
+    assert "*" not in allowed
+
+    cors_calls.clear()
+    dev_settings = Settings(app_env="dev", storage_provider="s3", cors_origins="")
+    monkeypatch.setattr(storage, "settings", dev_settings)
+    storage.ensure_bucket_ready()
+    assert len(cors_calls) == 1
+    assert cors_calls[0]["CORSConfiguration"]["CORSRules"][0]["AllowedOrigins"] == [
+        "http://localhost:3000"
+    ]
+
+    cors_calls.clear()
+    prod_empty_cors = Settings(
+        app_env="prod",
+        storage_provider="s3",
+        cors_origins="",
+        jwt_secret="prod-jwt-secret-value-at-least-32-chars-long",
+        livekit_api_secret="prod-livekit-secret-value-at-least-32-chars",
+        telegram_webhook_secret="prod-telegram-secret-at-least-32-chars-long",
+        s3_secret_key="prod-s3-secret-key-value-at-least-32-chars",
+    )
+    monkeypatch.setattr(storage, "settings", prod_empty_cors)
+    storage.ensure_bucket_ready()
+    assert cors_calls == []
+
+
+def test_presign_upload_enforces_size_limit_and_s3_content_length(client, monkeypatch) -> None:
+    from webfront import storage
+    from webfront.config import Settings
+    from webfront.integrations import MAX_UPLOAD_BYTES
+
+    presign_calls: list[dict] = []
+
+    class FakeS3Client:
+        def generate_presigned_url(self, operation: str, Params: dict, ExpiresIn: int) -> str:
+            presign_calls.append({"operation": operation, "Params": Params, "ExpiresIn": ExpiresIn})
+            return f"https://s3.example.kz/{Params['Bucket']}/{Params['Key']}?signed=1"
+
+    monkeypatch.setattr(storage, "get_s3_client", lambda: FakeS3Client())
+    monkeypatch.setattr(storage, "settings", Settings(storage_provider="s3"))
+
+    url = storage.create_presigned_put(
+        "channels/1/shot.png",
+        "image/png",
+        content_length=2048,
+        expires_in=300,
+    )
+    assert url.startswith("https://s3.example.kz/")
+    assert presign_calls[0]["Params"]["ContentLength"] == 2048
+
+    # Over MAX_UPLOAD_BYTES and zero/negative sizes are rejected at API boundary with 422.
+    reg = client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "uploadlimit@example.kz",
+            "username": "uploadlimit",
+            "display_name": "Upload Limit",
+            "password": "supersecretpassword",
+        },
+    )
+    assert reg.status_code == 201
+    headers = {"Authorization": f"Bearer {reg.json()['access_token']}"}
+    guild = client.post("/api/v1/guilds", json={"name": "Limit Guild"}, headers=headers)
+    assert guild.status_code == 201
+    ch_id = client.get(f"/api/v1/guilds/{guild.json()['id']}/channels", headers=headers).json()[0]["id"]
+
+    too_big = client.post(
+        "/api/v1/uploads/presign",
+        json={
+            "channel_id": ch_id,
+            "filename": "huge.png",
+            "content_type": "image/png",
+            "size_bytes": MAX_UPLOAD_BYTES + 1,
+        },
+        headers=headers,
+    )
+    assert too_big.status_code == 422
+
+    zero_size = client.post(
+        "/api/v1/uploads/presign",
+        json={
+            "channel_id": ch_id,
+            "filename": "empty.png",
+            "content_type": "image/png",
+            "size_bytes": 0,
+        },
+        headers=headers,
+    )
+    assert zero_size.status_code == 422
+
+    presign_calls.clear()
+    ok = client.post(
+        "/api/v1/uploads/presign",
+        json={
+            "channel_id": ch_id,
+            "filename": "ok.png",
+            "content_type": "image/png",
+            "size_bytes": 4096,
+        },
+        headers=headers,
+    )
+    assert ok.status_code == 201
+    assert presign_calls[0]["Params"]["ContentLength"] == 4096

@@ -159,8 +159,15 @@ async def register(
         password_hash=hash_password(payload.password),
     )
     db.add(user)
-    await db.flush()
-    return await _issue_tokens(db, user, response)
+    try:
+        await db.flush()
+        return await _issue_tokens(db, user, response)
+    except IntegrityError as exc:
+        await db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Email or username already exists",
+        ) from exc
 
 
 @router.post("/login", response_model=AuthResponse)

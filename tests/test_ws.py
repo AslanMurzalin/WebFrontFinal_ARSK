@@ -394,3 +394,46 @@ def test_typing_start_requires_guild_membership_and_channel_ownership(client: Te
         typing_evt = owner_ws.receive_json()
         assert typing_evt["op"] == "TYPING_START"
         assert typing_evt["channel_id"] == chan_a
+
+
+def test_websocket_auth_timeout_closes_with_4001(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    from starlette.websockets import WebSocketDisconnect
+
+    monkeypatch.setattr(ws_module, "WS_AUTH_TIMEOUT_SECONDS", 0.05)
+    with client.websocket_connect("/ws") as ws:
+        with pytest.raises(WebSocketDisconnect) as exc_info:
+            ws.receive_json()
+        assert exc_info.value.code == 4001
+
+
+def test_websocket_handles_non_json_and_non_dict_frames(client: TestClient) -> None:
+    from starlette.websockets import WebSocketDisconnect
+
+    # Non-dict JSON during AUTH should close cleanly with 4001, not crash.
+    with client.websocket_connect("/ws") as bad_ws:
+        bad_ws.send_text("[1, 2]")
+        with pytest.raises(WebSocketDisconnect) as exc_info:
+            bad_ws.receive_json()
+        assert exc_info.value.code == 4001
+
+    reg = client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "ws_malformed@example.kz",
+            "username": "ws_malformed",
+            "display_name": "WS Malformed",
+            "password": "supersecretpassword",
+        },
+    )
+    assert reg.status_code == 201
+    token = reg.json()["access_token"]
+
+    with client.websocket_connect("/ws") as ws:
+        ws.send_json({"op": "AUTH", "token": token})
+        assert ws.receive_json()["op"] == "READY"
+
+        # Non-JSON and non-dict frames must not crash the socket.
+        ws.send_text("not-valid-json")
+        ws.send_text("[1, 2, 3]")
+        ws.send_json({"op": "PING", "ts": 7})
+        assert ws.receive_json() == {"op": "PONG", "ts": 7}

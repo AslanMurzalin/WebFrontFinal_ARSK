@@ -41,14 +41,14 @@ LOCAL_CORS_ORIGIN_REGEX = (
 )
 
 
-def configure_cors(target_app: FastAPI, origins: list[str]) -> None:
-    """Attach CORSMiddleware with explicit env origins (no '*') and local/LAN regex."""
+def configure_cors(target_app: FastAPI, origins: list[str], app_env: str = "dev") -> None:
+    """Attach CORSMiddleware with explicit env origins (no '*') and dev-only local/LAN regex."""
     if "*" in origins:
         raise ValueError("Wildcard '*' is not allowed in CORS_ORIGINS when credentials are enabled")
     target_app.add_middleware(
         CORSMiddleware,
         allow_origins=origins,
-        allow_origin_regex=LOCAL_CORS_ORIGIN_REGEX,
+        allow_origin_regex=LOCAL_CORS_ORIGIN_REGEX if app_env == "dev" else None,
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
@@ -61,7 +61,7 @@ app = FastAPI(
     openapi_url="/api/v1/openapi.json",
     lifespan=lifespan,
 )
-configure_cors(app, settings.parsed_cors_origins())
+configure_cors(app, settings.parsed_cors_origins(), app_env=settings.app_env)
 app.include_router(auth_router)
 app.include_router(users_router)
 app.include_router(guilds_router)

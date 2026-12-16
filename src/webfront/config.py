@@ -1,4 +1,12 @@
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_DEV_SECRET_DEFAULTS: dict[str, str] = {
+    "jwt_secret": "dev-secret-change-me",
+    "livekit_api_secret": "devsecret-at-least-32-bytes-long-key",
+    "telegram_webhook_secret": "dev-telegram-webhook-secret",
+    "s3_secret_key": "minioadmin",
+}
 
 
 class Settings(BaseSettings):
@@ -25,6 +33,19 @@ class Settings(BaseSettings):
     auth_register_rate_limit: int = 3
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    @model_validator(mode="after")
+    def validate_prod_secrets(self) -> "Settings":
+        """Refuse to start in prod if any critical secret is a dev default or < 32 chars."""
+        if self.app_env != "prod":
+            return self
+        for field, default_val in _DEV_SECRET_DEFAULTS.items():
+            value = getattr(self, field)
+            if value == default_val or len(value) < 32:
+                raise ValueError(
+                    f"In prod, {field} must not equal its dev default and must be at least 32 characters"
+                )
+        return self
 
     def parsed_cors_origins(self) -> list[str]:
         """Parse comma-separated CORS_ORIGINS, rejecting wildcard '*'."""

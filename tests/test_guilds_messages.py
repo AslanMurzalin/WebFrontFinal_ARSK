@@ -122,3 +122,62 @@ def test_guild_invite_rbac_and_idempotent_messages(client: TestClient) -> None:
     )
     assert backfill.status_code == 200
     assert [m["seq"] for m in backfill.json()] == [2]
+
+
+def test_reply_to_id_must_belong_to_same_channel(client) -> None:
+    from uuid import uuid4
+
+    owner_token = _register(client, "replyowner@example.kz", "reply_owner")
+    guild = client.post(
+        "/api/v1/guilds",
+        json={"name": "Reply Guild"},
+        headers={"Authorization": f"Bearer {owner_token}"},
+    )
+    assert guild.status_code == 201
+    guild_id = guild.json()["id"]
+
+    ch1 = client.post(
+        f"/api/v1/guilds/{guild_id}/channels",
+        json={"name": "chan-1", "type": "TEXT"},
+        headers={"Authorization": f"Bearer {owner_token}"},
+    )
+    ch2 = client.post(
+        f"/api/v1/guilds/{guild_id}/channels",
+        json={"name": "chan-2", "type": "TEXT"},
+        headers={"Authorization": f"Bearer {owner_token}"},
+    )
+    assert ch1.status_code == 201 and ch2.status_code == 201
+    ch1_id = ch1.json()["id"]
+    ch2_id = ch2.json()["id"]
+
+    msg_in_ch1 = client.post(
+        f"/api/v1/channels/{ch1_id}/messages",
+        json={"client_nonce": str(uuid4()), "content": "message in ch1"},
+        headers={"Authorization": f"Bearer {owner_token}"},
+    )
+    assert msg_in_ch1.status_code == 201
+    msg1_id = msg_in_ch1.json()["id"]
+
+    # Replying from ch2 to a message in ch1 must be rejected with 422.
+    cross_reply = client.post(
+        f"/api/v1/channels/{ch2_id}/messages",
+        json={"client_nonce": str(uuid4()), "content": "cross channel reply", "reply_to_id": msg1_id},
+        headers={"Authorization": f"Bearer {owner_token}"},
+    )
+    assert cross_reply.status_code == 422
+
+    # Replying to a non-existent message ID must also be rejected with 422.
+    missing_reply = client.post(
+        f"/api/v1/channels/{ch1_id}/messages",
+        json={"client_nonce": str(uuid4()), "content": "missing reply", "reply_to_id": str(uuid4())},
+        headers={"Authorization": f"Bearer {owner_token}"},
+    )
+    assert missing_reply.status_code == 422
+
+    # Same-channel reply succeeds.
+    same_reply = client.post(
+        f"/api/v1/channels/{ch1_id}/messages",
+        json={"client_nonce": str(uuid4()), "content": "valid reply", "reply_to_id": msg1_id},
+        headers={"Authorization": f"Bearer {owner_token}"},
+    )
+    assert same_reply.status_code == 201

@@ -31,12 +31,18 @@ def ensure_bucket_ready() -> None:
     except ClientError:
         client.create_bucket(Bucket=settings.s3_bucket)
 
+    origins = settings.parsed_cors_origins()
+    if not origins and settings.app_env == "dev":
+        origins = ["http://localhost:3000"]
+    if not origins:
+        return
+
     cors_config = {
         "CORSRules": [
             {
                 "AllowedHeaders": ["*"],
                 "AllowedMethods": ["GET", "PUT", "HEAD"],
-                "AllowedOrigins": ["*"],
+                "AllowedOrigins": origins,
                 "ExposeHeaders": ["ETag"],
                 "MaxAgeSeconds": 3600,
             }
@@ -45,17 +51,25 @@ def ensure_bucket_ready() -> None:
     client.put_bucket_cors(Bucket=settings.s3_bucket, CORSConfiguration=cors_config)
 
 
-def create_presigned_put(object_key: str, content_type: str, expires_in: int = 300) -> str:
+def create_presigned_put(
+    object_key: str,
+    content_type: str,
+    content_length: int | None = None,
+    expires_in: int = 300,
+) -> str:
     """Generate a presigned PUT URL (or mock URL in mock mode)."""
     if settings.storage_provider != "s3":
         return f"{settings.s3_endpoint_url}/{settings.s3_bucket}/{object_key}?mock_presign=1"
+    params: dict[str, str | int] = {
+        "Bucket": settings.s3_bucket,
+        "Key": object_key,
+        "ContentType": content_type,
+    }
+    if content_length is not None:
+        params["ContentLength"] = content_length
     return get_s3_client().generate_presigned_url(
         "put_object",
-        Params={
-            "Bucket": settings.s3_bucket,
-            "Key": object_key,
-            "ContentType": content_type,
-        },
+        Params=params,
         ExpiresIn=expires_in,
     )
 
