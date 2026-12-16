@@ -67,6 +67,7 @@ A **lightweight, always-available community & voice hub** designed as a fast, lo
 - Users can generate a one-time link code (`POST /api/v1/integrations/telegram/link`) and send `/start <code>` to the Telegram bot to bind their `telegram_chat_id`. (`partial`: `src/webfront/integrations.py` uses in-memory `_tg_link_codes`; `telegram_links` ORM table is `not started`)
 - Offline `@mentions` enqueue an async job that delivers a Telegram message with a deep-link to the channel. (`not started`)
 - **AC-6.1 (`not started`):** Telegram delivery failures (`429`/`5xx`) retry asynchronously with exponential backoff + jitter and never block `POST /messages`.
+- **Phone-to-Dev (`partial`, issue #76):** the signed webhook normalizes text and voice updates through a deterministic mock STT adapter; live Telegram delivery, STT provider calls, and worker execution remain `needs human`.
 
 ### FR-7: Issue-to-Production Agent Orchestrator — `partial` (Issue #75)
 - Persist each run's current graph node, bounded retries, token/USD budgets, branch, and worktree in PostgreSQL; append timings, outcomes, usage, and approval evidence to the run event log. (`done` in `src/webfront/orchestrator.py` + migration `c361be1d74a2`)

@@ -30,7 +30,7 @@
 ### Этап 4 — Интеграции (текущее состояние)
 - **LiveKit (`partial`):** выпуск токенов комнат, BYO `voice_node_url`, выбор микрофона, шумоподавление/эхоподавление и демонстрация экрана 720p/1080p работают; синхронизация участников через Redis и circuit breaker — `partial`/`not started`.
 - **S3 / R2 (`done`):** presigned PUT URLs, загрузка изображений и файлов в чат, локальный RustFS S3-контейнер.
-- **Telegram (`partial`):** генерация кода привязки и webhook-эндпоинт есть (пока на in-memory словаре); таблица `telegram_links` и асинхронный Redis worker с retry/backoff — `not started`.
+- **Telegram (`partial`):** генерация кода привязки, signed webhook, text/voice mock-STT intake contract есть; таблица `telegram_links`, async Redis worker, live bot/STT and preview/PR callbacks — `not started` / `needs human`.
 
 ---
 

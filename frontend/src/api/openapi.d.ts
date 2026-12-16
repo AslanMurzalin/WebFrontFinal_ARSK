@@ -1118,9 +1118,18 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["PhoneDevResult"];
+                    };
                 };
                 401: components["responses"]["Unauthorized"];
+                /** @description Invalid Telegram update */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
             };
         };
         delete?: never;
@@ -1338,6 +1347,21 @@ export interface components {
             /** Format: uri */
             bot_url: string;
             expires_in: number;
+        };
+        PhoneDevResult: {
+            /** @enum {string} */
+            status: "accepted";
+            /** @enum {string} */
+            input_kind: "text" | "voice";
+            intake_text: string;
+            /** Format: uri */
+            issue_url?: string | null;
+            /** Format: uri */
+            preview_url?: string | null;
+            /** Format: uri */
+            pr_url?: string | null;
+            test_summary: string;
+            token_cost: string;
         };
     };
     responses: {

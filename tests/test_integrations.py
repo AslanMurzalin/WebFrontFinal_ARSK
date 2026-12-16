@@ -108,15 +108,35 @@ def test_voice_upload_and_telegram_integrations(client: TestClient) -> None:
     tg = client.post("/api/v1/integrations/telegram/link", headers=headers)
     assert tg.status_code == 201
     assert "t.me/" in tg.json()["bot_url"]
-    assert client.post("/api/v1/webhooks/telegram", json={"update_id": 1}).status_code == 401
+    assert client.post("/api/v1/webhooks/telegram", json={"update_id": 1, "message": {"text": "/start"}}).status_code == 401
     assert (
         client.post(
             "/api/v1/webhooks/telegram",
-            json={"update_id": 1},
+            json={"update_id": 1, "message": {"text": "/start"}},
             headers={"X-Telegram-Bot-Api-Secret-Token": settings.telegram_webhook_secret},
         ).status_code
         == 200
     )
+
+
+def test_phone_dev_webhook_normalizes_text_and_voice_with_mock_stt() -> None:
+    from webfront.integrations import build_phone_dev_result
+
+    text = build_phone_dev_result({"message": {"text": "/fix reconnect timeout"}})
+    assert text.status == "accepted"
+    assert text.input_kind == "text"
+    assert text.intake_text == "/fix reconnect timeout"
+
+    voice = build_phone_dev_result({"message": {"voice": {"file_id": "fixture-voice"}}})
+    assert voice.input_kind == "voice"
+    assert voice.intake_text == "[voice:fixture-voice]"
+
+
+def test_phone_dev_webhook_rejects_missing_text_or_voice() -> None:
+    from webfront.integrations import build_phone_dev_result
+
+    with pytest.raises(ValueError, match="text or voice"):
+        build_phone_dev_result({"message": {}})
 
 
 def test_ensure_bucket_ready_uses_configured_cors_origins(monkeypatch) -> None:
