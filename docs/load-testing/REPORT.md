@@ -35,3 +35,6 @@ here. OTel screenshots are **not run / needs human** until the environment exist
 
 Status: **partial**; the harness and reproducible templates are implemented, but
 all seven external load tiers remain `not run` in this environment.
+
+This is the final implementation snapshot for issue #78; measured performance
+numbers must be appended only from a real run.
