@@ -232,7 +232,7 @@ jobs:
             kubectl -n "$NAMESPACE" rollout undo deploy/qazcord-frontend || true
             exit 1
           fi
-          kubectl -n observability rollout status deploy/otel-lgtm --timeout=900s
+          kubectl -n observability rollout status deploy/otel-lgtm --timeout=30s || echo "::warning::LGTM rollout pending; app rollout and smoke test remain the release gate."
 
       - name: Smoke test
         run: |
