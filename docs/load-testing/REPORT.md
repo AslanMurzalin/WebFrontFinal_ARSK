@@ -3,7 +3,8 @@
 ## Harness
 
 `load-tests/qazcord.js` is a configurable k6 protocol + `k6/browser` suite. It
-accepts `TIER`, `RAMP_UP`, `HOLD`, `BROWSER_VUS`, `THINK_TIME_SECONDS`,
+accepts `TIER=1K|5K|10K|25K|50K|75K|100K` (numeric values remain accepted),
+`RAMP_UP`, `HOLD`, `BROWSER_VUS`, `THINK_TIME_SECONDS`,
 `AUTH_TOKEN`, `BASE_URL`, and `BROWSER_BASE_URL`. Personas are represented by
 weighted flow tags (`guild-list`, `channel-list`, `message-write`, `websocket`)
 and metered integrations remain behind the mock environment.
@@ -24,7 +25,7 @@ endpoint.
 | 75,000 | not run | Needs a provisioned environment and human-run k6 command |
 | 100,000 | not run | Needs a provisioned environment and human-run k6 command |
 
-Example (human-only): `k6 run -e TIER=10000 -e BASE_URL=https://api.qazcord.kz load-tests/qazcord.js`.
+Example (human-only): `k6 run -e TIER=10K -e BASE_URL=https://api.qazcord.site load-tests/qazcord.js`.
 
 ## Bottleneck & Tuning Log
 
