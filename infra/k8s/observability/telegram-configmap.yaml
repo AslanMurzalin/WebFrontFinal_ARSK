@@ -1,0 +1,32 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: otel-lgtm-telegram-contact-point
+data:
+  telegram-contact-point.yaml: |
+    apiVersion: 1
+    contactPoints:
+      - orgId: 1
+        name: QazCord Telegram
+        receivers:
+          - uid: qazcord-telegram
+            type: telegram
+            settings:
+              bottoken: "$__env{TELEGRAM_BOT_TOKEN}"
+              chatid: "$__env{TELEGRAM_CHAT_ID}"
+              parse_mode: HTML
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: otel-lgtm-telegram-policy
+data:
+  telegram-policy.yaml: |
+    apiVersion: 1
+    policies:
+      - orgId: 1
+        receiver: qazcord-telegram
+        group_by: [alertname]
+        group_wait: 30s
+        group_interval: 5m
+        repeat_interval: 4h

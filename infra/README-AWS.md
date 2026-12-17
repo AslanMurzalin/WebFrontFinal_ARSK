@@ -78,14 +78,31 @@ kubectl -n qazcord-prod describe ingress qazcord-ingress
 ```
 Пришли вывод, разберёмся.
 
-## 9. Что сознательно не доделано (честно для защиты)
-- Голос (LiveKit) и Telegram работают в режиме mock.
+## 9. LiveKit Cloud и Telegram-оповещения
+
+Terraform создаёт пустой секрет `qazcord-prod/integrations` (для dev — `qazcord-dev/integrations`). Перед ручным запуском Deploy to EKS открой его в AWS Secrets Manager в регионе `ap-southeast-2`, выбери **Retrieve secret value → Edit**, вставь JSON со своими значениями и сохрани:
+
+```json
+{
+  "livekit_url": "wss://YOUR_PROJECT.livekit.cloud",
+  "livekit_api_key": "YOUR_LIVEKIT_API_KEY",
+  "livekit_api_secret": "YOUR_LIVEKIT_API_SECRET",
+  "telegram_bot_token": "YOUR_BOTFATHER_TOKEN",
+  "telegram_chat_id": "YOUR_TELEGRAM_CHAT_ID"
+}
+```
+
+Не добавляй эти значения в GitHub, Terraform variables, issues или логи. После обновления секрета вручную запусти **Actions → Deploy to EKS → Run workflow → prod**. Деплой прокинет LiveKit Cloud credentials в backend, а Grafana будет отправлять настроенные alert rules в Telegram. Telegram webhook для Phone-to-Dev остаётся mock и не включается этой настройкой.
+
+Проверка: в Telegram нажми Start у бота; затем в Grafana проверь, что contact point `QazCord Telegram` и notification policy загружены. Уведомление придёт при срабатывании существующих alert rules (например, высокий error rate или недоступность сервиса).
+
+## 10. Что сознательно не доделано (честно для защиты)
 - PgBouncer задеплоен, но приложение подключается к RDS напрямую: asyncpg через PgBouncer в transaction-режиме нужно отдельно настроить и протестировать (нагрузочный тест).
 - OpenTelemetry-коллектор, дашборды, WAF и AI On-Call не входят в этот пакет.
 - Секреты хранятся в AWS Secrets Manager, но в кластер попадают как обычные Kubernetes Secrets (создаются CI при деплое). External Secrets Operator не ставили.
 - Скриншот SSL Labs (`docs/infra/tls-proof.png`) надо сделать руками на ssllabs.com для `api.qazcord.site`.
 
-## 10. Удалить всё после защиты
+## 11. Удалить всё после защиты
 ```bash
 cd ~/app
 helm uninstall ingress-nginx -n ingress-nginx   # удаляет балансировщик, иначе destroy зависнет

@@ -46,6 +46,12 @@ resource "aws_iam_role_policy" "github_deploy" {
         Resource = aws_secretsmanager_secret.app.arn
       },
       {
+        Sid      = "ReadIntegrationSecret"
+        Effect   = "Allow"
+        Action   = ["secretsmanager:GetSecretValue"]
+        Resource = aws_secretsmanager_secret.integrations.arn
+      },
+      {
         Sid      = "TerraformStateRead"
         Effect   = "Allow"
         Action   = ["s3:GetObject", "s3:ListBucket"]
