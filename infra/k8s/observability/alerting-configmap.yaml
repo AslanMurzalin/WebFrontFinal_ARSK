@@ -1,0 +1,44 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: otel-lgtm-alerting
+data:
+  qazcord.yaml: |
+    apiVersion: 1
+    groups:
+      - orgId: 1
+        name: qazcord-slo
+        folder: QazCord
+        interval: 1m
+        rules:
+          - uid: qazcord-high-error-rate
+            title: QazCord high error rate
+            condition: B
+            data:
+              - refId: A
+                relativeTimeRange: {from: 300, to: 0}
+                datasourceUid: prometheus
+                model: {expr: 'rate(qazcord_http_server_errors_total[5m]) / clamp_min(rate(qazcord_http_server_requests_total[5m]), 1)', refId: A}
+              - refId: B
+                relativeTimeRange: {from: 0, to: 0}
+                datasourceUid: __expr__
+                model: {type: classic_conditions, refId: B, conditions: [{evaluator: {params: [0.01], type: gt}, operator: {type: and}, query: {params: [A, 5m, now]}, reducer: {params: [], type: avg}, type: query}]}
+            for: 10m
+            labels: {severity: page}
+            annotations: {summary: QazCord HTTP error budget burn}
+          - uid: qazcord-down
+            title: QazCord service unavailable
+            noDataState: OK
+            condition: B
+            data:
+              - refId: A
+                relativeTimeRange: {from: 120, to: 0}
+                datasourceUid: prometheus
+                model: {expr: 'absent(qazcord_process_memory_bytes)', refId: A}
+              - refId: B
+                relativeTimeRange: {from: 0, to: 0}
+                datasourceUid: __expr__
+                model: {type: classic_conditions, refId: B, conditions: [{evaluator: {params: [0], type: gt}, operator: {type: and}, query: {params: [A, 2m, now]}, reducer: {params: [], type: avg}, type: query}]}
+            for: 2m
+            labels: {severity: page}
+            annotations: {summary: QazCord service unavailable}

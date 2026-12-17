@@ -1,0 +1,17 @@
+controller:
+  replicaCount: 2
+  # The Ingress in infra/k8s/base uses configuration-snippet for security headers.
+  allowSnippetAnnotations: true
+  config:
+    annotations-risk-level: Critical
+    use-forwarded-headers: "true"
+    use-gzip: "true"
+    enable-brotli: "true"
+    enable-opentelemetry: "true"
+    otlp-collector-host: otel-lgtm.observability.svc.cluster.local
+    otlp-collector-port: "4317"
+  service:
+    externalTrafficPolicy: Local
+    annotations:
+      service.beta.kubernetes.io/aws-load-balancer-type: nlb
+      service.beta.kubernetes.io/aws-load-balancer-cross-zone-load-balancing-enabled: "true"

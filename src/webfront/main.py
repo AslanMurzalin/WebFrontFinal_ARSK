@@ -13,11 +13,12 @@ from webfront.db import engine
 from webfront.guilds import router as guilds_router
 from webfront.integrations import router as integrations_router
 from webfront.messages import router as messages_router
-from webfront.observability import TraceContextMiddleware, metrics_state
+from webfront.observability import TraceContextMiddleware, configure_json_logging, configure_otel, metrics_state
 from webfront.storage import ensure_bucket_ready
 from webfront.ws import broadcaster, router as ws_router
 
 logger = logging.getLogger(__name__)
+configure_json_logging()
 
 
 @asynccontextmanager
@@ -64,6 +65,12 @@ app = FastAPI(
 )
 app.add_middleware(TraceContextMiddleware)
 configure_cors(app, settings.parsed_cors_origins(), app_env=settings.app_env)
+configure_otel(
+    app,
+    settings.otel_exporter_otlp_endpoint,
+    settings.otel_service_name,
+    db_engine=engine.sync_engine,
+)
 app.include_router(auth_router)
 app.include_router(users_router)
 app.include_router(guilds_router)
