@@ -3,6 +3,7 @@
 ## What is committed
 
 - `infra/k8s/observability/` deploys the pinned `grafana/otel-lgtm:0.11.0` image in namespace `observability`.
+- The image currently starts as root, so the pod-level `runAsNonRoot` requirement is explicitly disabled to avoid `CreateContainerConfigError`. `allowPrivilegeEscalation: false` remains enabled at the container level. This is a least-change compatibility trade-off, not a claim that the image is non-root hardened; replace or rebuild the image with a verified non-root user before tightening this setting.
 - The Grafana/OTLP Service exposes ports 3000, 4317 (OTLP/gRPC), and 4318 (OTLP/HTTP).
 - The pod uses `emptyDir` for `/data`, not a PVC. This keeps the manifest self-contained but means LGTM data is lost when the pod is replaced; use a PVC before treating this as production-retention storage.
 - Grafana dashboards and alert rules are provisioned from ConfigMaps. The RED panels use the API `/metrics` counters; USE panels cover collector CPU and memory.

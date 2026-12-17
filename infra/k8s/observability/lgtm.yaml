@@ -15,10 +15,13 @@ spec:
         app: otel-lgtm
     spec:
       securityContext:
-        runAsNonRoot: true
+        # otel-lgtm:0.11.0 starts as root; requiring non-root makes the pod fail admission.
+        runAsNonRoot: false
       containers:
         - name: lgtm
           image: grafana/otel-lgtm:0.11.0
+          securityContext:
+            allowPrivilegeEscalation: false
           ports:
             - name: grafana
               containerPort: 3000
