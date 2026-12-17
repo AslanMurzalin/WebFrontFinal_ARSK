@@ -28,6 +28,7 @@ data:
             annotations: {summary: QazCord HTTP error budget burn}
           - uid: qazcord-down
             title: QazCord service unavailable
+            noDataState: OK
             condition: B
             data:
               - refId: A
@@ -37,7 +38,7 @@ data:
               - refId: B
                 relativeTimeRange: {from: 0, to: 0}
                 datasourceUid: __expr__
-                model: {type: classic_conditions, refId: B, conditions: [{evaluator: {params: [1], type: gt}, operator: {type: and}, query: {params: [A, 2m, now]}, reducer: {params: [], type: avg}, type: query}]}
+                model: {type: classic_conditions, refId: B, conditions: [{evaluator: {params: [0], type: gt}, operator: {type: and}, query: {params: [A, 2m, now]}, reducer: {params: [], type: avg}, type: query}]}
             for: 2m
             labels: {severity: page}
             annotations: {summary: QazCord service unavailable}
