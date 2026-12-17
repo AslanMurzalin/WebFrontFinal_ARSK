@@ -8,12 +8,16 @@ import type { Message } from "../api/client";
 
 type FetchMessages = (channelId: string, query: { limit?: number; after_seq?: number }) => Promise<Message[]>;
 type GuildRemoved = (guildId: string) => void;
+type RealtimeFrame = { op?: string; [key: string]: unknown };
+type SocketRef = { current: WebSocket | null };
 
 export function useRealtimeMessages(
   token: string | null,
   activeChannelId: string | null,
   fetchMessages: FetchMessages,
   onGuildRemoved?: GuildRemoved,
+  onFrame?: (frame: RealtimeFrame) => void,
+  externalSocketRef?: SocketRef,
 ) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [wsConnected, setWsConnected] = useState(false);
@@ -114,6 +118,7 @@ export function useRealtimeMessages(
       token,
       onSocketChange: (socket: WebSocket | null) => {
         wsRef.current = socket;
+        if (externalSocketRef) externalSocketRef.current = socket;
       },
       onConnectionChange: (connected) => {
         setWsConnected(connected);
@@ -122,13 +127,14 @@ export function useRealtimeMessages(
         const channelId = activeChannelRef.current;
         if (channelId) void syncChannelMessages(channelId, false, true);
       },
-      onFrame: (frame: {
+        onFrame: (frame: {
         op?: string;
         guild_id?: string;
         message_id?: string;
         channel_id?: string;
         data?: Omit<Message, "client_nonce"> & { client_nonce?: string };
       }) => {
+          onFrame?.(frame);
         if (frame.op === "GUILD_ACCESS_REVOKED" && frame.guild_id) {
           onGuildRemoved?.(frame.guild_id);
           return;
@@ -155,7 +161,7 @@ export function useRealtimeMessages(
     return () => {
       stop();
     };
-  }, [token, getSequenceTracker, mergeChannelMessages, onGuildRemoved, syncChannelMessages]);
+  }, [token, getSequenceTracker, mergeChannelMessages, onGuildRemoved, onFrame, externalSocketRef, syncChannelMessages]);
 
   useEffect(() => {
     if (!token || !activeChannelId) return;

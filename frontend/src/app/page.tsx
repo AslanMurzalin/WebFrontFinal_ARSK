@@ -28,6 +28,7 @@ const FOCUS_RING = "focus-visible:outline-2 focus-visible:outline-offset-2 focus
 type DialogKind = "createGuild" | "joinInvite" | "createChannel";
 
 export default function HomePage() {
+  const realtimeSocketRef = useRef<WebSocket | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [user, setUser] = useState<User | null>(null);
   const [authMode, setAuthMode] = useState<"login" | "register">("login");
@@ -106,6 +107,7 @@ export default function HomePage() {
         }),
       [token, refreshSession],
     ),
+    realtimeSocketRef,
   );
 
   const fetchMessages = useCallback(
@@ -135,6 +137,8 @@ export default function HomePage() {
     activeChannelId,
     fetchMessages,
     handleGuildAccessRevoked,
+    voice.handleRealtimeFrame,
+    realtimeSocketRef,
   );
   const leaveVoice = voice.leaveVoice;
   const logout = useCallback(() => {

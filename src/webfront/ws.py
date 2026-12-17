@@ -37,6 +37,83 @@ async def _receive_json_dict(ws: WebSocket) -> dict[str, Any] | None:
 _MEMBERSHIP_RECONCILE_INTERVAL_SECONDS = 5
 
 
+class VoiceSignalingHub:
+    """In-process WebRTC signaling rooms keyed by voice channel.
+
+    A participant is represented by one authenticated WebSocket.  The gateway
+    performs the guild/channel membership check before calling these methods;
+    this class then guarantees that signaling is only delivered to peers in the
+    same authorized room.
+    """
+
+    def __init__(self) -> None:
+        self._rooms: dict[UUID, dict[str, tuple[UUID, WebSocket]]] = defaultdict(dict)
+        self._socket_participants: dict[WebSocket, tuple[UUID, str]] = {}
+
+    async def join(self, channel_id: UUID, user_id: UUID, ws: WebSocket) -> str:
+        participant_id = str(uuid4())
+        room = self._rooms[channel_id]
+        roster = [
+            {"participant_id": peer_id, "user_id": str(peer_user_id)}
+            for peer_id, (peer_user_id, _peer_ws) in room.items()
+        ]
+        room[participant_id] = (user_id, ws)
+        self._socket_participants[ws] = (channel_id, participant_id)
+        await ws.send_json({"op": "voice.roster", "channel_id": str(channel_id), "participants": roster, "participant_id": participant_id})
+        await self._broadcast(
+            channel_id,
+            {"op": "voice.join", "channel_id": str(channel_id), "participant_id": participant_id, "user_id": str(user_id)},
+            exclude=ws,
+        )
+        return participant_id
+
+    async def forward(self, channel_id: UUID, sender: WebSocket, op: str, payload: dict[str, Any]) -> bool:
+        sender_state = self._socket_participants.get(sender)
+        if not sender_state or sender_state[0] != channel_id:
+            return False
+        _channel, sender_id = sender_state
+        target_id = payload.get("target_id")
+        if not isinstance(target_id, str) or target_id == sender_id:
+            return False
+        target = self._rooms.get(channel_id, {}).get(target_id)
+        if not target:
+            return False
+        event = {"op": op, "channel_id": str(channel_id), "participant_id": sender_id, **payload}
+        event.pop("target_id", None)
+        await target[1].send_json(event)
+        return True
+
+    async def leave(self, ws: WebSocket) -> None:
+        state = self._socket_participants.pop(ws, None)
+        if not state:
+            return
+        channel_id, participant_id = state
+        room = self._rooms.get(channel_id)
+        if not room:
+            return
+        room.pop(participant_id, None)
+        if not room:
+            self._rooms.pop(channel_id, None)
+        else:
+            await self._broadcast(
+                channel_id,
+                {"op": "voice.leave", "channel_id": str(channel_id), "participant_id": participant_id},
+            )
+
+    async def _broadcast(self, channel_id: UUID, event: dict[str, Any], exclude: WebSocket | None = None) -> None:
+        for _participant_id, (_user_id, peer_ws) in list(self._rooms.get(channel_id, {}).items()):
+            if peer_ws is exclude:
+                continue
+            try:
+                await peer_ws.send_json(event)
+            except Exception:
+                await self.leave(peer_ws)
+
+    def clear(self) -> None:
+        self._rooms.clear()
+        self._socket_participants.clear()
+
+
 class EventBroadcaster:
     """Fan out guild events through Redis to local authenticated WebSocket connections."""
 
@@ -265,11 +342,12 @@ class EventBroadcaster:
 
 
 broadcaster = EventBroadcaster()
+voice_hub = VoiceSignalingHub()
 
 
 @router.websocket("/ws")
 async def websocket_gateway(ws: WebSocket) -> None:
-    """Real-time WebSocket gateway supporting AUTH, READY, PING/PONG, and TYPING_START."""
+    """Real-time gateway supporting messages, typing, and WebRTC signaling."""
     await ws.accept()
     user_id: UUID | None = None
 
@@ -313,6 +391,34 @@ async def websocket_gateway(ws: WebSocket) -> None:
             op = frame.get("op")
             if op == "PING":
                 await ws.send_json({"op": "PONG", "ts": frame.get("ts")})
+            elif isinstance(op, str) and op.startswith("voice."):
+                try:
+                    channel_id = UUID(str(frame.get("channel_id")))
+                except (TypeError, ValueError):
+                    await ws.send_json({"op": "ERROR", "code": "INVALID_CHANNEL", "detail": "A valid channel_id is required"})
+                    continue
+                async with SessionLocal() as db:
+                    channel = await db.scalar(select(Channel).where(Channel.id == channel_id))
+                    is_member = channel is not None and await db.scalar(
+                        select(GuildMember.guild_id).where(
+                            GuildMember.guild_id == channel.guild_id,
+                            GuildMember.user_id == user_id,
+                        )
+                    )
+                if channel is None or is_member is None or channel.type != "VOICE":
+                    await ws.send_json({"op": "ERROR", "code": "FORBIDDEN", "detail": "Not authorized for target voice channel"})
+                    continue
+                if op == "voice.join":
+                    await voice_hub.leave(ws)
+                    await voice_hub.join(channel_id, user_id, ws)
+                elif op == "voice.leave":
+                    await voice_hub.leave(ws)
+                elif op in {"voice.offer", "voice.answer", "voice.ice"}:
+                    payload = frame.get("description") if op != "voice.ice" else frame.get("candidate")
+                    if payload is None:
+                        await ws.send_json({"op": "ERROR", "code": "INVALID_SIGNAL", "detail": "A description/candidate is required"})
+                        continue
+                    await voice_hub.forward(channel_id, ws, op, {"target_id": frame.get("target_id"), "description": payload} if op != "voice.ice" else {"target_id": frame.get("target_id"), "candidate": payload})
             elif op == "TYPING_START" and frame.get("guild_id") and frame.get("channel_id"):
                 try:
                     gid = UUID(str(frame["guild_id"]))
@@ -353,5 +459,6 @@ async def websocket_gateway(ws: WebSocket) -> None:
     except WebSocketDisconnect:
         pass
     finally:
+        await voice_hub.leave(ws)
         if user_id is not None:
             broadcaster.disconnect_user(user_id, ws)

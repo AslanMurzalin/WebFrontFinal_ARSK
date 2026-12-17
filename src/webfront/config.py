@@ -17,7 +17,7 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+asyncpg://webfront:webfront_dev@localhost:5432/webfront"
     redis_url: str = "redis://localhost:6379/0"
     jwt_secret: str = "dev-secret-change-me"
-    voice_provider: str = "mock"
+    voice_provider: str = "webrtc"
     livekit_url: str = "ws://localhost:7880"
     livekit_api_key: str = "devkey"
     livekit_api_secret: str = "devsecret-at-least-32-bytes-long-key"

@@ -77,6 +77,34 @@ class FakeWebSocket:
         await self.frames.put(event)
 
 
+def test_voice_signaling_roster_forwarding_and_disconnect_cleanup() -> None:
+    async def exercise() -> None:
+        hub = ws_module.VoiceSignalingHub()
+        channel_id, first_user, second_user = uuid4(), uuid4(), uuid4()
+        first, second = FakeWebSocket(), FakeWebSocket()
+        first_id = await hub.join(channel_id, first_user, first)
+        assert await first.frames.get() == {
+            "op": "voice.roster", "channel_id": str(channel_id), "participants": [], "participant_id": first_id,
+        }
+        second_id = await hub.join(channel_id, second_user, second)
+        roster = await second.frames.get()
+        assert roster["participants"] == [{"participant_id": first_id, "user_id": str(first_user)}]
+        assert await first.frames.get() == {
+            "op": "voice.join", "channel_id": str(channel_id), "participant_id": second_id, "user_id": str(second_user),
+        }
+        assert await hub.forward(channel_id, second, "voice.offer", {"target_id": first_id, "description": {"type": "offer"}})
+        assert await first.frames.get() == {
+            "op": "voice.offer", "channel_id": str(channel_id), "participant_id": second_id, "description": {"type": "offer"},
+        }
+        assert not await hub.forward(channel_id, second, "voice.offer", {"target_id": str(uuid4()), "description": {}})
+        await hub.leave(second)
+        assert await first.frames.get() == {"op": "voice.leave", "channel_id": str(channel_id), "participant_id": second_id}
+        await hub.leave(first)
+        assert not hub._rooms
+
+    asyncio.run(exercise())
+
+
 def test_removed_member_loses_local_guild_socket_subscription() -> None:
     async def exercise() -> None:
         broadcaster = ws_module.EventBroadcaster()
