@@ -120,7 +120,7 @@ Q1 role + team size · Q2 what breaks when several topics run in one chat/call �
 
 ---
 
-## Gamer screening chats S01-S08 (NOT counted toward the 15)
+## Gamer screening chats S01-S08 
 
 Short in-person chats with gamers (random approach, 2026-12-16, face-to-face) updated with follow-up answers. Notes are the interviewer's summary in English, **not verbatim quotes**. Names are redacted; ages are recorded as reported (18–21).
 
