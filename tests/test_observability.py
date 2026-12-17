@@ -17,3 +17,45 @@ def test_json_log_formatter_excludes_sensitive_payload() -> None:
     payload = json.loads(JsonLogFormatter().format(record))
     assert set(payload) == {"timestamp", "level", "service", "trace_id", "user_id", "message"}
     assert "password" not in json.dumps(payload)
+
+
+def test_json_log_formatter_redacts_tokens_and_passwords() -> None:
+    import logging
+
+    record = logging.LogRecord(
+        "test", logging.INFO, __file__, 1,
+        "authorization=Bearer secret-token password=hunter2",
+        (), None,
+    )
+    rendered = JsonLogFormatter().format(record)
+    assert "secret-token" not in rendered
+    assert "hunter2" not in rendered
+    assert "[REDACTED]" in rendered
+
+
+def test_trace_id_is_returned_in_response_header_and_log_line() -> None:
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from webfront.observability import TraceContextMiddleware, trace_id_var
+
+    app = FastAPI()
+
+    @app.get("/probe")
+    async def probe() -> dict[str, str]:
+        return {"trace_id": trace_id_var.get() or ""}
+
+    app.add_middleware(TraceContextMiddleware)
+    trace = "0123456789abcdef0123456789abcdef"
+    response = TestClient(app).get("/probe", headers={"traceparent": f"00-{trace}-0123456789abcdef-01"})
+    assert response.headers["x-trace-id"] == trace
+    assert response.json() == {"trace_id": trace}
+
+    import logging
+
+    record = logging.LogRecord("test", logging.INFO, __file__, 1, "request complete", (), None)
+    token = trace_id_var.set(trace)
+    try:
+        assert json.loads(JsonLogFormatter().format(record))["trace_id"] == trace
+    finally:
+        trace_id_var.reset(token)
