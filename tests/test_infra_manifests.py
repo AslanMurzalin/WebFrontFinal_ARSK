@@ -45,7 +45,8 @@ def test_observability_stack_is_pinned_and_probes_internal_otlp() -> None:
     assert container["image"] == "grafana/otel-lgtm:0.11.0"
     assert stack["spec"]["template"]["spec"]["securityContext"]["runAsNonRoot"] is False
     assert container["securityContext"]["allowPrivilegeEscalation"] is False
-    assert container["resources"]["limits"]["memory"] == "2Gi"
+    assert container["resources"]["limits"]["memory"] == "4Gi"
+    assert container["resources"]["requests"]["memory"] == "1Gi"
     assert container["readinessProbe"]["httpGet"]["path"] == "/api/health"
     assert {port["containerPort"] for port in container["ports"]} >= {3000, 4317, 4318}
     assert any(volume.get("emptyDir") == {} for volume in stack["spec"]["template"]["spec"]["volumes"])
