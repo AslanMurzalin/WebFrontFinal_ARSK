@@ -43,13 +43,13 @@ spec:
             - name: data
               mountPath: /data
             - name: dashboards
-              mountPath: /var/lib/grafana/dashboards/qazcord-red-use.json
+              mountPath: /otel-lgtm/grafana/dashboards/qazcord-red-use.json
               subPath: qazcord-red-use.json
             - name: dashboard-provider
-              mountPath: /etc/grafana/provisioning/dashboards/qazcord.yaml
+              mountPath: /otel-lgtm/grafana/conf/provisioning/dashboards/qazcord.yaml
               subPath: qazcord.yaml
             - name: alerting
-              mountPath: /etc/grafana/provisioning/alerting/qazcord.yaml
+              mountPath: /otel-lgtm/grafana/conf/provisioning/alerting/qazcord.yaml
               subPath: qazcord.yaml
           resources:
             requests:

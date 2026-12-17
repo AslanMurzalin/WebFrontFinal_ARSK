@@ -1,6 +1,6 @@
 import json
 
-from webfront.observability import JsonLogFormatter, trace_id_from_headers
+from webfront.observability import JsonLogFormatter, RED_METRIC_NAMES, USE_METRIC_NAMES, trace_id_from_headers
 
 
 def test_traceparent_propagation_and_invalid_header_fallback() -> None:
@@ -59,3 +59,15 @@ def test_trace_id_is_returned_in_response_header_and_log_line() -> None:
         assert json.loads(JsonLogFormatter().format(record))["trace_id"] == trace
     finally:
         trace_id_var.reset(token)
+
+
+def test_otel_metric_names_cover_red_and_use_signals() -> None:
+    assert RED_METRIC_NAMES == {
+        "requests": "qazcord_http_server_requests_total",
+        "errors": "qazcord_http_server_errors_total",
+        "duration": "qazcord_http_server_request_duration_ms",
+    }
+    assert USE_METRIC_NAMES == {
+        "cpu": "qazcord_process_cpu_seconds_total",
+        "memory": "qazcord_process_memory_bytes",
+    }
