@@ -291,6 +291,19 @@ resource "aws_route53_zone" "primary" {
   name = var.domain_name
 }
 
+resource "aws_route53_record" "observability" {
+  count   = var.ingress_load_balancer_dns_name == "" || var.ingress_load_balancer_zone_id == "" ? 0 : 1
+  zone_id = aws_route53_zone.primary.zone_id
+  name    = "obs.${var.domain_name}"
+  type    = "A"
+
+  alias {
+    name                   = var.ingress_load_balancer_dns_name
+    zone_id                = var.ingress_load_balancer_zone_id
+    evaluate_target_health = true
+  }
+}
+
 resource "aws_iam_openid_connect_provider" "github" {
   url             = "https://token.actions.githubusercontent.com"
   client_id_list  = ["sts.amazonaws.com"]

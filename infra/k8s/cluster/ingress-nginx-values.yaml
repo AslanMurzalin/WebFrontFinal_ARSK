@@ -7,6 +7,9 @@ controller:
     use-forwarded-headers: "true"
     use-gzip: "true"
     enable-brotli: "true"
+    enable-opentelemetry: "true"
+    otlp-collector-host: otel-lgtm.observability.svc.cluster.local
+    otlp-collector-port: "4317"
   service:
     externalTrafficPolicy: Local
     annotations:

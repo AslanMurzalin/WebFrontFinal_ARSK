@@ -49,9 +49,11 @@ jobs:
           if [ "$ENV_NAME" = "prod" ]; then
             echo "APP_HOST=app.$DOMAIN" >> "$GITHUB_ENV"
             echo "API_HOST=api.$DOMAIN" >> "$GITHUB_ENV"
+            echo "OBS_HOST=obs.$DOMAIN" >> "$GITHUB_ENV"
           else
             echo "APP_HOST=dev.$DOMAIN" >> "$GITHUB_ENV"
             echo "API_HOST=api-dev.$DOMAIN" >> "$GITHUB_ENV"
+            echo "OBS_HOST=obs.$DOMAIN" >> "$GITHUB_ENV"
           fi
           echo "NAMESPACE=qazcord-$ENV_NAME" >> "$GITHUB_ENV"
           echo "BACKEND_REPO=qazcord-prod-backend" >> "$GITHUB_ENV"
@@ -122,6 +124,8 @@ jobs:
           LIVEKIT_API_SECRET=$(j livekit_api_secret)
           TELEGRAM_PROVIDER=mock
           TELEGRAM_WEBHOOK_SECRET=$(j telegram_webhook_secret)
+          OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-lgtm.observability.svc.cluster.local:4318
+          OTEL_SERVICE_NAME=webfront
           STORAGE_PROVIDER=s3
           S3_BUCKET=$(j s3_bucket)
           S3_REGION=$(j s3_region)
@@ -142,6 +146,17 @@ jobs:
           ENV
           kubectl -n "$NAMESPACE" create secret generic qazcord-pgbouncer-secrets \
             --from-env-file="$RUNNER_TEMP/pgb.env" --dry-run=client -o yaml | kubectl apply -f -
+
+          GRAFANA_PASSWORD=$(j grafana_password)
+          if ! command -v htpasswd >/dev/null 2>&1; then
+            sudo apt-get update -qq && sudo apt-get install -y -qq apache2-utils
+          fi
+          GRAFANA_AUTH=$(htpasswd -nbB admin "$GRAFANA_PASSWORD" | cut -d: -f2-)
+          kubectl create namespace observability --dry-run=client -o yaml | kubectl apply -f -
+          kubectl -n observability create secret generic observability-grafana-auth \
+            --from-literal=admin-password="$GRAFANA_PASSWORD" \
+            --from-literal=auth="admin:$GRAFANA_AUTH" \
+            --dry-run=client -o yaml | kubectl apply -f -
 
           if [ "$ENV_NAME" = "dev" ]; then
             echo "DEV_DB_HOST=$(j db_host)" >> "$GITHUB_ENV"
@@ -184,6 +199,8 @@ jobs:
           KUSTOM
           tail -9 kustomization.yaml
           kubectl apply -k .
+          kubectl apply -k "$GITHUB_WORKSPACE/infra/k8s/observability"
+          sed "s/__DOMAIN__/$DOMAIN/g" "$GITHUB_WORKSPACE/infra/k8s/observability/ingress.yaml" | kubectl apply -f -
 
       - name: Wait for rollout (roll back on failure)
         run: |

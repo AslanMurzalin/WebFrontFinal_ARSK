@@ -19,6 +19,11 @@ resource "random_password" "telegram" {
   special = false
 }
 
+resource "random_password" "grafana" {
+  length  = 32
+  special = false
+}
+
 # Application identity for S3 presigned uploads (the app signs URLs with these keys).
 resource "aws_iam_user" "app_s3" {
   name = "${local.name_prefix}-app-s3"
@@ -72,6 +77,7 @@ resource "aws_secretsmanager_secret_version" "app" {
     jwt_secret              = random_password.jwt.result
     livekit_api_secret      = random_password.livekit.result
     telegram_webhook_secret = random_password.telegram.result
+    grafana_password        = random_password.grafana.result
     s3_bucket               = aws_s3_bucket.media.bucket
     s3_region               = var.aws_region
     s3_access_key           = aws_iam_access_key.app_s3.id

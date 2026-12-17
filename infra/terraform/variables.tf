@@ -39,3 +39,15 @@ variable "monthly_budget_usd" {
   type        = string
   default     = "80"
 }
+
+variable "ingress_load_balancer_dns_name" {
+  description = "DNS name of the existing ingress-nginx load balancer (set after the cluster service is provisioned)"
+  type        = string
+  default     = ""
+}
+
+variable "ingress_load_balancer_zone_id" {
+  description = "Hosted zone ID of the existing ingress-nginx load balancer"
+  type        = string
+  default     = ""
+}
