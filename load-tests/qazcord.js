@@ -11,6 +11,13 @@ const tiers = {
   '50K': 50000,
   '75K': 75000,
   '100K': 100000,
+  1000: 1000,
+  5000: 5000,
+  10000: 10000,
+  25000: 25000,
+  50000: 50000,
+  75000: 75000,
+  100000: 100000,
 };
 const tierInput = String(__ENV.TIER || '1K').toUpperCase();
 const tier = tiers[tierInput] || Number(tierInput);
