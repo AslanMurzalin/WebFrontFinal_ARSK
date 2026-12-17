@@ -165,7 +165,12 @@ def _record_http_metrics(status_code: int, duration_ms: float) -> None:
     _process_cpu_last = current_cpu
 
 
-def configure_otel(app: ASGIApp, endpoint: str, service_name: str = "webfront") -> object | None:
+def configure_otel(
+    app: ASGIApp,
+    endpoint: str,
+    service_name: str = "webfront",
+    db_engine: object | None = None,
+) -> object | None:
     """Configure OTLP traces, metrics, logs, and dependency instrumentation."""
     if not endpoint:
         return None
@@ -229,7 +234,10 @@ def configure_otel(app: ASGIApp, endpoint: str, service_name: str = "webfront") 
     otel_handler.addFilter(RedactionFilter())
     logging.getLogger("webfront").addHandler(otel_handler)
     FastAPIInstrumentor.instrument_app(app, tracer_provider=provider)
-    SQLAlchemyInstrumentor().instrument()
+    if db_engine is not None:
+        SQLAlchemyInstrumentor().instrument(engine=db_engine, tracer_provider=provider)
+    else:
+        SQLAlchemyInstrumentor().instrument(tracer_provider=provider)
     RedisInstrumentor().instrument()
     HTTPXClientInstrumentor().instrument()
     return provider, meter_provider, logger_provider

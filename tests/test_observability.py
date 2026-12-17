@@ -71,3 +71,34 @@ def test_otel_metric_names_cover_red_and_use_signals() -> None:
         "cpu": "qazcord_process_cpu_seconds_total",
         "memory": "qazcord_process_memory_bytes",
     }
+
+
+def test_sqlalchemy_query_spans_exclude_bound_parameters() -> None:
+    import asyncio
+
+    from opentelemetry.instrumentation.sqlalchemy import SQLAlchemyInstrumentor
+    from opentelemetry.sdk.trace import TracerProvider
+    from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+    from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+    from sqlalchemy import text
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    async def run_query() -> list[object]:
+        async_engine = create_async_engine("sqlite+aiosqlite://")
+        exporter = InMemorySpanExporter()
+        provider = TracerProvider()
+        provider.add_span_processor(SimpleSpanProcessor(exporter))
+        SQLAlchemyInstrumentor().instrument(engine=async_engine.sync_engine, tracer_provider=provider)
+        try:
+            async with async_engine.connect() as connection:
+                await connection.execute(text("SELECT :secret").bindparams(secret="must-not-export"))
+        finally:
+            SQLAlchemyInstrumentor().uninstrument(engine=async_engine.sync_engine)
+            await async_engine.dispose()
+        return list(exporter.get_finished_spans())
+
+    spans = asyncio.run(run_query())
+    db_spans = [span for span in spans if span.attributes.get("db.system")]
+    assert db_spans
+    assert any("SELECT" in span.name.upper() for span in db_spans)
+    assert "must-not-export" not in repr([(span.name, dict(span.attributes)) for span in db_spans])
