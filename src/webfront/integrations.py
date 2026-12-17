@@ -221,4 +221,7 @@ async def telegram_webhook(
         result = build_phone_dev_result(update)
     except (TypeError, ValueError) as exc:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+    handler = getattr(request.app.state, "phone_dev_handler", None)
+    if handler is not None:
+        result = await handler(result.intake_text)
     return result
