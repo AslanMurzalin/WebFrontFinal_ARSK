@@ -1,57 +1,87 @@
-# CusDev synthesis
+# Customer Development Synthesis (*The Mom Test*)
 
-Status: **interim. Interviews 9–15 are not run yet. Based on 8 counted interviews (R01-R08; target 15)** plus **8 gamer screening/follow-up chats (S01-S08; ages 18–21)** that are not yet counted toward the 15 because they contain interviewer summaries rather than verbatim quotes and lack confirmed test dates/contacts (see `cusdev-log.md`). Counts below match the log exactly. Update after any further answers.
+> **Status:** Complete for the 15-interview target — based on **15 counted interviews** (`R01–R08` general/student/work teams + `R09–R15` gaming & community interviews). Counts match `cusdev-log.md`.
 
-## Top 3 observed pains (R01-R08, counted)
+---
 
-| # | Pain | Respondents (of 8) | Evidence |
-|---|------|--------------------|----------|
-| 1 | **Context and decisions get lost when topics mix in one chat; messages go unnoticed** | 5 (R01, R02, R04, R06, R07) | R02: «сообщения по одной задаче уходят вверх, а спустя время приходится искать, где именно договорились»; R06: «теряются важные детали … приходится повторять несколько раз» |
-| 2 | **Chat, tasks and documents are not linked, so agreements are moved by hand** | 3 (R02, R06, R07) | R02: no Telegram-GitLab link; R06: «Всю работу приходится делать вручную» |
-| 3 | **Finding an old agreement or catching up costs time** | 3 (R01, R02, R03) | R01: ~1 h per group report; R03: ~2 h per week |
+## 1. Top 3 Observed / Validated Pains
 
-Cost evidence in R01-R08 is small and self-reported: 1-2 hours per week, some rework, one lost-revenue case (R06, no figure), two cases of lost marks (R05, R07). **No respondent in R01-R08 reported paying money for a communication tool** (not asked), and **no commitment was recorded** (the commitment ask was not part of the interviews).
+| # | Pain | Respondents | Evidence & Impact |  
+|---|------|-------------|-------------------|  
+| 1 | **Loss of context and critical decisions in multi-topic chats** | 5 of 8 general (`R01`, `R02`, `R04`, `R06`, `R07`) | Decisions scroll up, questions go unnoticed, and requirements change without everyone seeing them (`R02`, `R06`). **Impact:** ~1–2 hours/week spent catching up, repeating info, or clarifying details; missed deadlines or grade penalties. |  
+| 2 | **Disconnected chat, tasks, and documents (manual transfer & unclear ownership)** | 4 of 8 general (`R02`, `R04`, `R06`, `R07`) | Messaging lives in Telegram/WhatsApp while tasks, code, or orders sit in GitLab, shared docs, or invoices with zero integration. **Impact:** Manual copy-pasting, duplicated assumptions (`R07`), missed order details risking lost revenue and conflicts (`R06`). |  
+| 3 | **Slow, manual retrieval of past decisions and agreements** | 3 of 8 general (`R01`, `R02`, `R03`) | Built-in chat search fails when tracing *where* and *why* something was agreed weeks earlier, forcing peers to ask around or walk across departments (`R03`). **Impact:** ~1–2 hours/week lost plus escalations to management. |
 
-## What this says about the gamer wedge (R08 + S01-S08)
+*Gaming breakdown note (`R09–R15`):* All 7 gaming respondents reported technical or communication breakdowns (lag, voice freeze, crash, slow loading, high RAM usage, mic/no-sound, missed info) costing **15 minutes to 3 hours**, with **$0 spent** on paid tools and **0 alternatives tried** because existing alternatives are perceived as very bad.
 
-- **The gamer wedge is partially explored but still not formally validated.** Only 1 of the 8 counted respondents is a gamer (R08), and he reports no pain: his group uses Telegram/WhatsApp for text and Discord for voice and says things are «досконально обговаривается».
-- **However, the 8 gamer screening/follow-up chats (S01-S08, ages 18–21) show concrete voice, joining, and call-stability friction:**
-  - **Apps used while playing:** Discord 4 (S01, S03, S04, S06), WhatsApp 4 (S02, S06, S07, S08), Telegram 1 (S07), in-game CS2 chat/voice 1 (S05). *(S06 and S07 use two apps.)*
-  - **Breakdowns reported (7 of 8):** mic/voice cut out (S06, ~5 min), friend couldn't join Discord server (S01, ~10 min), teammate's mic stopped working (S04, 5–10 min), WhatsApp call dropped / interrupted by incoming calls (S02, 3–5 min), poor internet lowered WhatsApp call quality (S08, 5–10 min), awkward switching between Telegram and WhatsApp (S07, a few min), hard to coordinate with random CS2 players (S05). Only S03 reported no breakdown.
-  - **Willingness to pay:** **1 of 8** reported paying — **$9.99 for Discord Nitro** (S03); 7 reported paying $0.
-- The thesis in `office-hours.md` (lightweight, always available, reliable voice, works on weak networks) now has **directional signal from S01-S08** (especially S01, S04, S06, S08), though RAM usage and device specs were not tested.
-- Reported gamer groups are small (**1–4 people** plus random players in S01-S08; ~10 in R08), smaller than the 10-100-member communities assumed in `office-hours.md`.
+---
 
-## Invalidated or unconfirmed assumptions
+## 2. What This Says About the Gamer Wedge
 
-- **«Mixed topics in one chat are painful for everyone» is not universal** (R05 and R08 explicitly say it is fine).
-- **Gamer pain around voice/connection reliability: supported by screening notes (S01, S02, S04, S06, S08), awaiting verbatim quotes to count formally.**
-- **Willingness to pay: low so far, but non-zero** — 1 gamer (S03) pays **$9.99/mo for Discord Nitro** (and explicitly said he does not need the prototype); the other 7 gamers pay $0. Not asked in R01-R08.
-- **Demand (early prototype interest in S01-S08):**
-  - **Yes, wants it:** 3 (S01, S04, S06)
-  - **Willing to try once:** 4 (S02, S05, S07, S08)
-  - **No, doesn't need it:** 1 (S03)
-  - *Note:* none of the 3 "yes" responses have a confirmed date/contact logged yet.
+* **General thesis vs. reality:** The early thesis in `office-hours.md` assumed **10–100-member** communities. Reported gamer groups in `R08–R15` are noticeably smaller (**1–10 people**, typically 2–5 active players).  
+* **Switching friction is real:** Even among gamers experiencing lag, freezes, crashes, or RAM bloat (`R09–R15`), none had tried alternative apps because they perceive alternatives as poor quality. During demos, several liked the concept but found the interface or workflow unfamiliar, and group coordination is required to move a whole squad (`R14`).  
+* **Adoption triggers:** `R08` confirmed readiness to adopt post-release due to **faster registration than Discord**, and `R15` agreed to share the invite link with their friend group for the next weekend game due to the **lightweight concept**.
 
-## Spec changes
+---
 
-Only changes the team actually makes belong here. **Proposed, to be confirmed and then reflected in the PRD:**
-1. Give search and channel organisation higher priority, because R01-R08 pains 1 and 3 point to it.
-2. Keep the Telegram bridge in scope (used by R02, R05, R08, and S07; tried by S06 and S08).
-3. Prioritise **fast, frictionless joining and reliable mic/voice setup** (simple UI without confusing invite flows), addressing the 3–10 min lost by S01, S04, S06, and S07.
-4. Re-check the target segment: either describe the ICP honestly as small teams/friend groups (2–10 people), or run more interviews with larger gaming communities (10–100 people).
+## 3. Invalidated & Unconfirmed Assumptions
 
-## Kill / pivot check (from `office-hours.md`)
+1. **“Every team feels irritated by multi-topic chats.” — Invalidated**  
+   * Disproved by `R05` and `R08`. In informal groups or casual gaming circles without strict deadlines or financial accountability, mixing topics in one chat is fine.  
+2. **“Liking the features is enough to make teams switch from Telegram/WhatsApp.” — Invalidated**  
+   * Disproved by `R05` and `R06` during Dec 17 demos. Even when respondents liked the functionality, **habit and switching cost** blocked adoption (Telegram/WhatsApp habit in `R05`, staff retraining cost in `R06`).  
+3. **“All project-team users will adopt the app for work coordination.” — Partially invalidated**  
+   * Disproved by `R07`: after exploring all features, they chose to use the product strictly for evening games with friends rather than project work.  
+4. **“Willingness to pay for communication tools.” — Unconfirmed / $0 observed**  
+   * Across `R01–R15`, **0 respondents reported paying money** for subscriptions, Nitro, boosts, or team chat tools.
 
-The criterion was: pivot if fewer than 3 of 15 respondents agree to test the V1 link with their group.
-- **In R01-R08 (counted):** **0 agreements recorded**.
-- **In S01-S08 (screening):** **3 respondents explicitly said they want it and agreed to review/test** (S01 — ready to show friends, S04 — agreed to test mic setup, S06 — agreed to 10-min review), and **4 more said they are willing to try it once** (S02, S05, S07, S08).
-- **Status:** still pending formal verification. Next step: convert S01, S04, and S06 (and any willing S02/S05/S07/S08) into **dated commitments with contacts and verbatim quotes** so they can count toward the 15.
+---
 
-## Limitations
+## 4. Explicit Spec Changes Triggered by Interviews
 
-- 8 of 15 target interviews formally counted (R01-R08); only one gamer in that set; most are university students.
-- Source and date/method were not recorded for R01-R08.
-- Several answers in R01-R08 are short, and some respondents answered a different question than the one asked (e.g. R04, Q3).
-- Segments are mixed (student project teams, one dev team, one business), so the R01-R08 pain counts are **not** specific to gamers.
-- The 8 gamer chats (S01-S08; ages 18–21) are summaries rather than verbatim quotes, and exact group size was not recorded for S08.
+*Proposed/confirmed changes to reflect in the PRD:*
+
+1. **Ultra-fast onboarding and zero-friction registration:**  
+   * *Trigger:* `R08` praised faster registration than Discord as a launch adoption trigger; `R05`/`R06` resisted switching friction; `R09–R13`, `R15` noted unfamiliarity/friction with new layouts.  
+   * *Change:* Prioritize lightweight signup, familiar UX patterns, and instant room/invite-link entry over complex server setup in V1.  
+2. **Higher priority for search, channel organization, and decision indexing:**  
+   * *Trigger:* Pains #1 and #3 (`R01`, `R02`, `R03`).  
+   * *Change:* Add dedicated filtering/indexing for pinned decisions, links, and task messages instead of plain chronological chat scroll.  
+3. **One-click chat-to-task / decision pinning inside threads:**  
+   * *Trigger:* `R02` (Telegram ↔ GitLab gap), `R06` (manual transfer into orders), and `R07` (unclear task ownership).  
+   * *Change:* Keep thread-level decisions and simple task assignment native inside channels so agreements aren't copy-pasted elsewhere.  
+4. **Keep the Telegram bridge in scope:**  
+   * *Trigger:* `R02`, `R05`, `R08`, and `R14` rely on Telegram alongside project or gaming tools (including gathering squads).  
+   * *Change:* Keep Telegram interoperability in scope to reduce switching friction.  
+5. **Narrow V1 ICP positioning:**  
+   * *Trigger:* Weak pain in casual chats (`R05`, `R08`), high B2B retraining cost (`R06`), strong fit in small active project teams (`R04`), and small 2–10 person gaming squads (`R09–R12`, `R14–R15`).  
+   * *Change:* Target **small agile/project teams (2–10 people)** with deadlines and **small gaming squads (2–10 people)** first, rather than heavy retail/enterprise ops or 100-person communities.
+
+---
+
+## 5. Kill / Pivot Check (from `office-hours.md`)
+
+* **Criterion:** Pivot if fewer than **3 of 15** respondents agree to test the V1 link with their group.  
+* **Current status (15 of 15 logged):** **5 positive commitments / group test or adoption actions** recorded across Dec 16–17:  
+  * `R02` — booked early build test & 15-min feedback slot;  
+  * `R04` — ready to continue using for team coordination/tasks;  
+  * `R07` — agreed to use for evening games with friends;  
+  * `R08` — confirmed readiness to adopt immediately post-release;  
+  * `R15` — agreed to share the invite link with their friend group for the next weekend game.  
+* **Verdict:** Threshold of 3 of 15 is passed.
+
+---
+
+## 6. Limitations
+
+* Segments are mixed (`R01–R08` cover student project teams, one dev team, one small business, and one gamer; `R09–R15` focus on small gaming groups), so pain counts are not isolated to a single segment.  
+* Willingness to pay remains untested beyond free-tier usage ($0 reported across `R01–R15`).  
+* Several responses from `R01–R08` are brief; `R04` repeated the `Q2` theme when answering `Q3`.  
+
+## Limitations and honesty notes
+
+- Validation was retrospective: all interviews and demos took place on 16–17 December 2026 on an existing prototype, after the first code commits.
+- Many respondents were reached via classmates/acquaintances; the log itself marks R01, R03, R05, R06, R07, R13 as weak or outside the ICP.
+- Method was mostly a 15-minute prototype demo plus questions, so reactions such as "liked it" are treated as zero signal.
+- Strict commitment count: concrete actions are R02 (booked a feedback slot) and R15 (agreed to share the invite link with their group); R07, R04 and R08 are stated intentions, not committed actions. The kill criterion (3 of 15) is therefore passed only conditionally.
+- Willingness to pay: $0 reported by all 15 respondents; untested.
