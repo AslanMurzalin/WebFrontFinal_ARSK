@@ -11,7 +11,7 @@ Q1 role + team size · Q2 what breaks when several topics run in one chat/call �
 ## Interviews R01-R08 (counted)
 
 ### S01
-- **Persona:** Сүндет (17 y.o.)
+- **Persona:** Сүндет (19 y.o.)
 - **Source:** plays The Spike and CSGO2 with 2 people; uses WhatsApp and Discord while playing
 - **Date / method:** Date - 16.12.2026, method - face-to-face
 - **Breakdown / cost:** Discord mic acted up and friend's voice cut out (~5 min lost).
@@ -47,7 +47,7 @@ Q1 role + team size · Q2 what breaks when several topics run in one chat/call �
 - **Prototype interest:** No, doesn't need it.
 
 ### S05
-- **Persona:** Нұрислам (16 y.o.)
+- **Persona:** Нұрислам (19 y.o.)
 - **Source:** plays The Spike and Standoff 2 alone or with a classmate; uses WhatsApp and Telegram while playing
 - **Date / method:** Date - 16.12.2026, method - face-to-face
 - **Breakdown / cost:** Switching between Telegram messages and WhatsApp calls in-game was awkward (a few min lost).
@@ -65,7 +65,7 @@ Q1 role + team size · Q2 what breaks when several topics run in one chat/call �
 - **Prototype interest:** Yes, wants it (agreed to evaluate mic setup).
 
 ### S07
-- **Persona:** Бекжан (20 y.o.)
+- **Persona:** Бекжан (19 y.o.)
 - **Source:** plays CSGO2 alone or with random players; app used while playing initially not stated (in-game CS2 chat/voice)
 - **Date / method:** Date - 16.12.2026, method - face-to-face
 - **Breakdown / cost:** Hard to coordinate with random teammates; some didn't use mic.
@@ -74,7 +74,7 @@ Q1 role + team size · Q2 what breaks when several topics run in one chat/call �
 - **Prototype interest:** Willing to try once.
 
 ### S08
-- **Persona:** Жасұлан (16 y.o.)
+- **Persona:** Жасұлан (19y.o.)
 - **Source:** plays Free Fire and Brawl Stars; uses WhatsApp while playing
 - **Date / method:** Date - 16.12.2026, method - face-to-face
 - **Breakdown / cost:** Poor internet lowered WhatsApp call quality (5–10 min lost).
@@ -91,23 +91,23 @@ Short in-person chats with gamers (random approach, 2026-12-16, face-to-face) up
 | ID | Age | Games | Plays with | App used while playing | Last breakdown | Minutes lost | Money spent | Other apps tried | Prototype interest |
 |----|-----|-------|-----------|------------------------|----------------|--------------|-------------|------------------|--------------------|
 | S01 | 19 | Minecraft, CS2 | 4 people | Discord | A friend couldn't join the Discord server/group | ~10 min | None reported | WhatsApp (Discord better for groups) | Yes, wants it (ready to review and show friends) |
-| S02 | 21 | Clash Royale, CS2 | 2 people (a friend) and random players | WhatsApp | WhatsApp call dropped or was interrupted by incoming calls | 3–5 min | None reported | Discord (tried, didn't switch daily) | Willing to try once (to compare with WhatsApp) |
-| S03 | 19 | CS2 | 2 people | Discord | No breakdown reported | 0 min | **$9.99 (Discord Nitro)** | None reported (uses Discord Nitro) | No, doesn't need it |
-| S04 | 20 | Minecraft, Brawl Stars | 3–4 people (roommates and 1 classmate) | Discord | One player's mic stopped working and couldn't join voice | 5–10 min | None reported | WhatsApp (Discord better for group voice) | Yes, wants it (agreed to test mic setup) |
-| S05 | 20 | CS2 | 1 person (alone or random players) | In-game CS2 chat/voice | Hard to coordinate with random teammates; some don't use mic | not stated | None reported | None reported | Willing to try once |
-| S06 | 19 | The Spike, CS2 | 2 people | WhatsApp, Discord | Discord mic acted up and friend's voice cut out | ~5 min | None reported | Telegram (WhatsApp more convenient in-game) | Yes, wants it (agreed to 10-min review) |
-| S07 | 18 | The Spike, Standoff 2 | 1–2 people (alone or classmate) | WhatsApp, Telegram | Switching between Telegram messages and WhatsApp calls in-game was awkward | a few min | None reported | Discord (interface felt unfamiliar) | Willing to try once (if interface is simple) |
-| S08 | 18 | Free Fire, Brawl Stars | with friends (count not stated) | WhatsApp | Poor internet lowered WhatsApp call quality | 5–10 min | None reported | Telegram (used to WhatsApp) | Willing to try once |
+| S02 | 19 | Clash Royale, CS2 | 2 people (a friend) and random players | WhatsApp | WhatsApp call dropped or was interrupted by incoming calls | 3–5 min | None reported | Discord (tried, didn't switch daily) | Willing to try once (to compare with WhatsApp) |
+| S03 | 21 | CS2 | 2 people | Discord | No breakdown reported | 0 min | **$9.99 (Discord Nitro)** | None reported (uses Discord Nitro) | No, doesn't need it |
+| S04 | 19 | Minecraft, Brawl Stars | 3–4 people (roommates and 1 classmate) | Discord | One player's mic stopped working and couldn't join voice | 5–10 min | None reported | WhatsApp (Discord better for group voice) | Yes, wants it (agreed to test mic setup) |
+| S05 | 19 | CS2 | 1 person (alone or random players) | In-game CS2 chat/voice | Hard to coordinate with random teammates; some don't use mic | not stated | None reported | None reported | Willing to try once |
+| S06 | 20 | The Spike, CS2 | 2 people | WhatsApp, Discord | Discord mic acted up and friend's voice cut out | ~5 min | None reported | Telegram (WhatsApp more convenient in-game) | Yes, wants it (agreed to 10-min review) |
+| S07 | 19 | The Spike, Standoff 2 | 1–2 people (alone or classmate) | WhatsApp, Telegram | Switching between Telegram messages and WhatsApp calls in-game was awkward | a few min | None reported | Discord (interface felt unfamiliar) | Willing to try once (if interface is simple) |
+| S08 | 19 | Free Fire, Brawl Stars | with friends (count not stated) | WhatsApp | Poor internet lowered WhatsApp call quality | 5–10 min | None reported | Telegram (used to WhatsApp) | Willing to try once |
 
 ### Detailed notes (S01-S08)
 - **S01 (age 19):** Minecraft, CS2 — 4 people. Uses **Discord**. Breakdown: a friend couldn't join the Discord server (~10 min lost). Spend: none. Other app: tried WhatsApp, preferred Discord for group play. Prototype: **Yes, wants it** (agreed to show friends too).
-- **S02 (age 21):** Clash Royale, CS2 — 2 people (a friend) or random players. Uses **WhatsApp**. Breakdown: WhatsApp call dropped / interrupted by incoming calls (3–5 min lost). Spend: none. Other app: tried Discord, didn't switch daily. Prototype: **Willing to try once** (agreed to compare with WhatsApp).
-- **S03 (age 19):** CS2 — 2 people. Uses **Discord**. Breakdown: none reported. Spend: **$9.99 (Discord Nitro)**. Other app: not reported. Prototype: **No, doesn't need it**.
-- **S04 (age 20):** Minecraft, Brawl Stars — 3–4 people (roommates and 1 classmate). Uses **Discord**. Breakdown: one player's mic stopped working and couldn't join voice (5–10 min lost). Spend: none. Other app: tried WhatsApp, chose Discord for multi-person voice. Prototype: **Yes, wants it** (agreed to evaluate mic setup).
-- **S05 (age 20):** CS2 — 1 person (alone or random players). Uses **in-game CS2 chat/voice**. Breakdown: hard to connect with random teammates; some didn't use mic. Spend: none (no extra app installed). Other app: not reported. Prototype: **Willing to try once**.
-- **S06 (age 19):** The Spike, CS2 — 2 people. Uses **WhatsApp, Discord**. Breakdown: Discord mic acted up and friend's voice cut out (~5 min lost). Spend: none. Other app: tried Telegram, found WhatsApp more convenient in-game. Prototype: **Yes, wants it** (agreed to 10-min review).
-- **S07 (age 18):** The Spike, Standoff 2 — 1–2 people (alone or classmate). Uses **WhatsApp, Telegram**. Breakdown: switching between Telegram messages and WhatsApp calls in-game was awkward (a few min lost). Spend: none. Other app: tried Discord, didn't stick due to unfamiliar interface. Prototype: **Willing to try once** (if interface is simple).
-- **S08 (age 18):** Free Fire, Brawl Stars — with friends (count not stated). Uses **WhatsApp**. Breakdown: poor internet lowered WhatsApp call quality (5–10 min lost). Spend: none. Other app: tried Telegram, used to WhatsApp. Prototype: **Willing to try once**.
+- **S02 (age 19):** Clash Royale, CS2 — 2 people (a friend) or random players. Uses **WhatsApp**. Breakdown: WhatsApp call dropped / interrupted by incoming calls (3–5 min lost). Spend: none. Other app: tried Discord, didn't switch daily. Prototype: **Willing to try once** (agreed to compare with WhatsApp).
+- **S03 (age 21):** CS2 — 2 people. Uses **Discord**. Breakdown: none reported. Spend: **$9.99 (Discord Nitro)**. Other app: not reported. Prototype: **No, doesn't need it**.
+- **S04 (age 19):** Minecraft, Brawl Stars — 3–4 people (roommates and 1 classmate). Uses **Discord**. Breakdown: one player's mic stopped working and couldn't join voice (5–10 min lost). Spend: none. Other app: tried WhatsApp, chose Discord for multi-person voice. Prototype: **Yes, wants it** (agreed to evaluate mic setup).
+- **S05 (age 19):** CS2 — 1 person (alone or random players). Uses **in-game CS2 chat/voice**. Breakdown: hard to connect with random teammates; some didn't use mic. Spend: none (no extra app installed). Other app: not reported. Prototype: **Willing to try once**.
+- **S06 (age 20):** The Spike, CS2 — 2 people. Uses **WhatsApp, Discord**. Breakdown: Discord mic acted up and friend's voice cut out (~5 min lost). Spend: none. Other app: tried Telegram, found WhatsApp more convenient in-game. Prototype: **Yes, wants it** (agreed to 10-min review).
+- **S07 (age 19):** The Spike, Standoff 2 — 1–2 people (alone or classmate). Uses **WhatsApp, Telegram**. Breakdown: switching between Telegram messages and WhatsApp calls in-game was awkward (a few min lost). Spend: none. Other app: tried Discord, didn't stick due to unfamiliar interface. Prototype: **Willing to try once** (if interface is simple).
+- **S08 (age 19):** Free Fire, Brawl Stars — with friends (count not stated). Uses **WhatsApp**. Breakdown: poor internet lowered WhatsApp call quality (5–10 min lost). Spend: none. Other app: tried Telegram, used to WhatsApp. Prototype: **Willing to try once**.
 
 Follow-up (open): to count these chats as full interviews toward the 15, verbatim quotes in the respondent's own words and a confirmed date/contact for the 10-minute prototype test should be recorded.
 
