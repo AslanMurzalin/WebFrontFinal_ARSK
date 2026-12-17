@@ -33,5 +33,6 @@ jobs:
             -backend-config="encrypt=true"
       - name: Plan (read-only, with remote state lock)
         run: |
+          set -o pipefail
           terraform plan -input=false -lock-timeout=5m -no-color -var="aws_region=${{ vars.AWS_REGION }}" | tee plan.txt
           { echo '### Terraform plan'; echo '```'; tail -n 60 plan.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"

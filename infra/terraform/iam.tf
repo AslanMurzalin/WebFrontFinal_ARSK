@@ -51,6 +51,17 @@ resource "aws_iam_role_policy" "github_deploy" {
         Action   = ["s3:GetObject", "s3:ListBucket"]
         Resource = ["arn:aws:s3:::${local.state_bucket}", "arn:aws:s3:::${local.state_bucket}/*"]
       },
+      {
+        Sid    = "TerraformStateLock"
+        Effect = "Allow"
+        Action = [
+          "dynamodb:DescribeTable",
+          "dynamodb:GetItem",
+          "dynamodb:PutItem",
+          "dynamodb:DeleteItem",
+        ]
+        Resource = "arn:aws:dynamodb:${var.aws_region}:${data.aws_caller_identity.current.account_id}:table/qazcord-tflock"
+      },
     ]
   })
 }

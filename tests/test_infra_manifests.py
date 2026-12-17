@@ -38,3 +38,12 @@ def test_terraform_plan_workflow_requires_remote_state_lock() -> None:
     assert "terraform plan" in workflow
     assert "-lock=false" not in workflow
     assert "-lock-timeout=5m" in workflow
+    assert "set -o pipefail" in workflow
+
+
+def test_terraform_plan_role_can_acquire_remote_state_lock() -> None:
+    iam = Path("infra/terraform/iam.tf").read_text(encoding="utf-8")
+    assert 'Sid    = "TerraformStateLock"' in iam
+    for action in ("dynamodb:DescribeTable", "dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:DeleteItem"):
+        assert action in iam
+    assert 'table/qazcord-tflock"' in iam
