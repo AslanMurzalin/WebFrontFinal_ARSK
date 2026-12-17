@@ -20,6 +20,8 @@ def test_ingress_covers_site_hosts_and_security_controls() -> None:
     assert annotations["nginx.ingress.kubernetes.io/proxy-body-size"] == "12m"
     assert annotations["nginx.ingress.kubernetes.io/limit-rps"] == "60"
     assert annotations["nginx.ingress.kubernetes.io/limit-connections"] == "50"
+    security_headers = annotations["nginx.ingress.kubernetes.io/configuration-snippet"]
+    assert 'Permissions-Policy: geolocation=(), microphone=(self), camera=()' in security_headers
     assert {host for item in ingress["spec"]["tls"] for host in item["hosts"]} == {
         "app.qazcord.site", "api.qazcord.site"
     }
