@@ -24,7 +24,7 @@ const tier = tiers[tierInput] || Number(tierInput);
 if (!tiers[tierInput] && !Object.values(tiers).includes(tier)) {
   throw new Error(`TIER must be one of ${Object.keys(tiers).join(', ')}`);
 }
-const protocolVUs = tier;
+const protocolVUs = tiers[tier];
 const base = __ENV.BASE_URL || 'http://localhost:8000/api/v1';
 const browserBase = __ENV.BROWSER_BASE_URL || base.replace(/\/api\/v1$/, '');
 const think = Number(__ENV.THINK_TIME_SECONDS || 2);
