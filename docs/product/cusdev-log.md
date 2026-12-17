@@ -6,7 +6,7 @@ Questions asked of R01-R08 (not every person got every question):
 Q1 role + team size · Q2 what breaks when several topics run in one chat/call · Q3 which chats/tools are linked, what is moved by hand · Q4 missed deadlines/rework from lost context and its cost · Q5 last week when chats broke focus · Q6 how old agreements are found · Q7 hours per week catching up.
 **Not asked of R01-R08:** money spent on tools, performance/lag/RAM/availability of the current app, commitment ask.
 
----
+--- 
 
 ## Interviews R01-R08 (counted)
 
