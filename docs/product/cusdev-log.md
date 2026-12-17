@@ -10,113 +10,77 @@ Q1 role + team size · Q2 what breaks when several topics run in one chat/call �
 
 ## Interviews R01-R08 (counted)
 
-### R01
-- **Persona:** self-described game tester; answers are about university group chats. Team size not stated.
-- **Source:** not recorded
-- **Date / method:** not recorded
-- **Quotes:**
-  - Q1: «Гейм тестер»
-  - Q5: «Основное тема перешла о личных делах и важная информация о университете терялось»
-  - Q6: «Спрашиваю у однокурсников про информацию или ищу в чате»
-  - Q7: «Уходит в среднем один час на обычный групповой доклад»
-- **Existing workaround:** asks groupmates or searches the chat.
-- **Current spend:** ~1 hour per group report.
-- **Commitment:** None recorded (the commitment ask was not part of the interview)
-- **ICP fit (team to confirm):** weak — answers describe a university group chat, not a gaming community.
+### S01
+- **Persona:** Сүндет (17 y.o.)
+- **Source:** plays The Spike and CSGO2 with 2 people; uses WhatsApp and Discord while playing
+- **Date / method:** Date - 16.12.2026, method - face-to-face
+- **Breakdown / cost:** Discord mic acted up and friend's voice cut out (~5 min lost).
+- **Money spent:** None reported.
+- **Other apps tried:** Telegram (found WhatsApp more convenient in-game).
+- **Prototype interest:** Yes, wants it (agreed to a 10-min review).
 
-### R02
-- **Persona:** 3rd-year university student, software / DevOps / automation projects; team member; ~4 people active in the latest project.
-- **Source:** not recorded
-- **Date / method:** not recorded
-- **Quotes:**
-  - Q2: «Конечно теряется контекст обсуждения. Несколько тем перемешиваются, сообщения по одной задаче уходят вверх, а спустя время приходится искать, где именно договорились о конкретном решении.»
-  - Q3: «В основном используем Telegram для общения, GitLab для работы с кодом и задачами. … А между этими нет полноценной интеграции, поэтому договорённости из переписки приходится переносить самостоятельно»
-  - Q4: «Участники по-разному понимали требования или не замечали изменения в договорённостях, приходилось переделывать … потеря нескольких часов или дополнительном обсуждении. Серьёзных финансовых потерь … назвать не могу, проекты у меня было учебные»
-- **Existing workaround:** Telegram + GitLab, manual transfer of agreements.
-- **Current spend:** several hours per incident; no money.
-- **Commitment:** None recorded (the commitment ask was not part of the interview)
-- **ICP fit (team to confirm):** medium — a small dev team, not a gaming community.
+### S02
+- **Persona:** Олжас (19 y.o.)
+- **Source:** plays Minecraft and CSGO2 with 4 people; uses Discord while playing
+- **Date / method:** Date - 16.12.2026, method - face-to-face
+- **Breakdown / cost:** A friend couldn't join the Discord server (~10 min lost).
+- **Money spent:** None reported.
+- **Other apps tried:** WhatsApp (preferred Discord for group play).
+- **Prototype interest:** Yes, wants it (ready to review and show friends).
 
-### R03
-- **Persona:** works with clients and colleagues across departments (document workflow); role and team size not stated.
-- **Source:** not recorded
-- **Date / method:** not recorded
-- **Quotes:**
-  - Q5: «Всегда будет один упрямый клиент и коллега у которых всегда все срочно они меня сбивают от основных дел»
-  - Q6: «… нахожу примерные даты этих бумаг … затем по цепочке хожу по отделам и у каждого спрашиваю если совсем нет передаю дело начальству»
-  - Q7: «В неделю 2часа»
-- **Existing workaround:** reconstruct dates, ask each department, escalate to the manager.
-- **Current spend:** ~2 hours per week.
-- **Commitment:** None recorded (the commitment ask was not part of the interview)
-- **ICP fit (team to confirm):** weak for the gamer wedge (office/document workflow).
+### S03
+- **Persona:** Алинур (21 y.o.)
+- **Source:** plays Clash Royale and CSGO2 with a friend and random players; uses WhatsApp while playing
+- **Date / method:** Date - 16.12.2026, method - face-to-face
+- **Breakdown / cost:** WhatsApp call dropped / interrupted by incoming calls (3–5 min lost).
+- **Money spent:** None reported.
+- **Other apps tried:** Discord (tried, didn't switch daily).
+- **Prototype interest:** Willing to try once (agreed to compare with WhatsApp).
 
-### R04
-- **Persona:** university student; team of 4, 2 active; says coordination and organisation fall on them.
-- **Source:** not recorded
-- **Date / method:** not recorded
-- **Quotes:**
-  - Q1: «В нашей учебной команде обычно 4 человека, но на практике активно работают двое — я и мой одногруппник [teammate]; остальные двое чаще остаются в стороне. … ключевая координация и организация процесса лежат на мне.»
-  - Q2: «Основной рабочий канал у нас — WhatsApp. Главная сложность … не столько из-за нескольких тем в чате, сколько из-за того, что часть команды не готова брать на себя задачи …»
-  - Q3: «Самое слабое место при обсуждении нескольких тем сразу — потеря фокуса и размытые договорённости: легко упустить важные детали по задаче и потратить время на лишние уточнения.»
-  - Q4: «… по-разному трактовали условия задания или переоценивали свои ресурсы и сроки. Критических конфликтов или финансовых потерь это не вызывало, но приводило к переделкам в сжатые сроки и сдвигу дедлайнов»
-- **Existing workaround:** WhatsApp; re-work and deadline shifts.
-- **Current spend:** rework under tight deadlines; no money.
-- **Note:** the Q3 answer does not answer Q3 (tools); it repeats the Q2 theme.
-- **Commitment:** None recorded (the commitment ask was not part of the interview)
-- **ICP fit (team to confirm):** weak-medium (small student project team).
+### S04
+- **Persona:** Асадбек (19 y.o.)
+- **Source:** plays CSGO2 with 2 people; initially noted offline, uses Discord Nitro
+- **Date / method:** Date - 16.12.2026, method - face-to-face
+- **Breakdown / cost:** No breakdown reported (0 min lost).
+- **Money spent:** **$9.99 (Discord Nitro)**.
+- **Other apps tried:** None reported (uses Discord Nitro).
+- **Prototype interest:** No, doesn't need it.
 
-### R05
-- **Persona:** university student, engineering (designer-constructor); team size not stated.
-- **Source:** not recorded
-- **Date / method:** not recorded
-- **Quotes:**
-  - Q2: «Ничего не раздражает это в принципе нормально когда в течение одного разговора охватывается много тем ( главное чтобы собеседники понимали кто о чем говорит)»
-  - Q3: «Телеграмм и WhatsApp»; «Часто гпт клод дипсик»; «При переносе файлов или текста просто копирую то что нужно и переношу»
-  - Q4: «… преподаватель мог дать задание которое выполняется в течение нескольких дней, а информация доходило очень поздно и не получалось из за этого получить высший балл»
-- **Existing workaround:** Telegram, WhatsApp, AI assistants, copy-paste.
-- **Current spend:** lost marks once because information arrived late.
-- **Commitment:** None recorded (the commitment ask was not part of the interview)
-- **ICP fit (team to confirm):** weak. **Contradicts** the assumption that mixed topics are painful.
+### S05
+- **Persona:** Нұрислам (16 y.o.)
+- **Source:** plays The Spike and Standoff 2 alone or with a classmate; uses WhatsApp and Telegram while playing
+- **Date / method:** Date - 16.12.2026, method - face-to-face
+- **Breakdown / cost:** Switching between Telegram messages and WhatsApp calls in-game was awkward (a few min lost).
+- **Money spent:** None reported.
+- **Other apps tried:** Discord (interface felt unfamiliar).
+- **Prototype interest:** Willing to try once (if interface is simple).
 
-### R06
-- **Persona:** sales manager in a coffee-shop chain; team ~10, 6–7 active.
-- **Source:** not recorded
-- **Date / method:** not recorded
-- **Quotes:**
-  - Q2: «Раздражает чаще всего то, что в ходе обсуждения теряются важные детали или приходится повторять несколько раз информацию, а также проверять точно ли человек услышал или прочитал.»
-  - Q3: «Всю работу приходится делать вручную и никакого автоматизма в работе конкретно менеджера не присутствует»
-  - Q4: «… не все удается сразу внести в накладные или заявки. Так можно упустить важный заказ продукции, что сильно бьет по выручке и перетекает в личный конфликт … в крайнем случае можно получить выговор.»
-- **Existing workaround:** manual entry into invoices/orders.
-- **Current spend:** missed orders hurt revenue (no figure given).
-- **Commitment:** None recorded (the commitment ask was not part of the interview)
-- **ICP fit (team to confirm):** outside the gamer wedge (small-business operations).
+### S06
+- **Persona:** Әділет (20 y.o.)
+- **Source:** plays Minecraft and Brawl Stars with roommates and one classmate; uses Discord while playing
+- **Date / method:** Date - 16.12.2026, method - face-to-face
+- **Breakdown / cost:** One player's mic stopped working and couldn't join voice (5–10 min lost).
+- **Money spent:** None reported.
+- **Other apps tried:** WhatsApp (chose Discord for multi-person voice).
+- **Prototype interest:** Yes, wants it (agreed to evaluate mic setup).
 
-### R07
-- **Persona:** university student, aviation engineering; team size not stated.
-- **Source:** not recorded
-- **Date / method:** not recorded
-- **Quotes:**
-  - Q2: «То что твой вопрос останется незамеченным и приходиться писать еще раз или проблема остается не замеченным»
-  - Q3: «Обычно пишем в одном файле все вместе или кому то нужно все вручную переносить»
-  - Q4: «Бывало что все делали под конец в притык по дедлайну и могли петерять баллы, но все обходилось. Все началось из за того что все думали что кто то начал, но не спрашивали друг у друга»
-- **Existing workaround:** one shared file; manual transfer.
-- **Current spend:** risk of lost marks; no figure.
-- **Commitment:** None recorded (the commitment ask was not part of the interview)
-- **ICP fit (team to confirm):** weak.
+### S07
+- **Persona:** Бекжан (20 y.o.)
+- **Source:** plays CSGO2 alone or with random players; app used while playing initially not stated (in-game CS2 chat/voice)
+- **Date / method:** Date - 16.12.2026, method - face-to-face
+- **Breakdown / cost:** Hard to coordinate with random teammates; some didn't use mic.
+- **Money spent:** None reported (no extra app installed).
+- **Other apps tried:** None reported.
+- **Prototype interest:** Willing to try once.
 
-### R08
-- **Persona:** university student who plays games; friend group of ~10; text in Telegram/WhatsApp, voice in Discord.
-- **Source:** not recorded
-- **Date / method:** not recorded
-- **Quotes:**
-  - Q1: «Я учусь в университете и играю игры. Команду буду считать друзьями, их около 10.»
-  - Q2: «Я бы не сказал что это приносит дискомфорт. Только приносит если это реально важно для меня.»
-  - Q3: «Общение происходит через мессенджеры Телеграм, ватсап . Звонки производятся в основном в дискорде. То есть что связано у меня довольно мало. Ничего переносить и фиксировать не приходилось.»
-  - Q4: «К счастью такого опыта не было, с напарниками всё досконально обговаривается»
-- **Existing workaround:** Telegram/WhatsApp for text, Discord for voice; nothing linked.
-- **Current spend:** none reported.
-- **Commitment:** None recorded (the commitment ask was not part of the interview)
-- **ICP fit (team to confirm):** the only respondent who matches the gamer segment. Reports **no pain**.
+### S08
+- **Persona:** Жасұлан (16 y.o.)
+- **Source:** plays Free Fire and Brawl Stars; uses WhatsApp while playing
+- **Date / method:** Date - 16.12.2026, method - face-to-face
+- **Breakdown / cost:** Poor internet lowered WhatsApp call quality (5–10 min lost).
+- **Money spent:** None reported.
+- **Other apps tried:** Telegram (used to WhatsApp).
+- **Prototype interest:** Willing to try once.
 
 ---
 
