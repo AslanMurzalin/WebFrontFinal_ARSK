@@ -3,11 +3,11 @@
   "tags": ["qazcord", "red", "use"],
   "schemaVersion": 39,
   "panels": [
-    {"type": "timeseries", "title": "Request rate", "targets": [{"expr": "rate(webfront_http_requests_total[5m])"}]},
-    {"type": "timeseries", "title": "Error rate", "targets": [{"expr": "rate(webfront_http_errors_total[5m]) / clamp_min(rate(webfront_http_requests_total[5m]), 1)"}]},
-    {"type": "timeseries", "title": "Latency (ms)", "targets": [{"expr": "rate(webfront_http_duration_ms_sum[5m]) / clamp_min(rate(webfront_http_requests_total[5m]), 1)"}]},
-    {"type": "timeseries", "title": "Service availability", "targets": [{"expr": "webfront_up"}]},
-    {"type": "timeseries", "title": "Collector CPU utilization", "targets": [{"expr": "rate(process_cpu_seconds_total{job=~\"otel.*\"}[5m])"}]},
-    {"type": "timeseries", "title": "Collector memory", "targets": [{"expr": "process_resident_memory_bytes{job=~\"otel.*\"}"}]}
+    {"type": "timeseries", "title": "Request rate", "targets": [{"refId":"A","datasource":{"type":"prometheus","uid":"prometheus"},"expr": "rate(qazcord_http_server_requests_total[5m])"}]},
+    {"type": "timeseries", "title": "Error rate", "targets": [{"refId":"A","datasource":{"type":"prometheus","uid":"prometheus"},"expr": "rate(qazcord_http_server_errors_total[5m]) / clamp_min(rate(qazcord_http_server_requests_total[5m]), 1)"}]},
+    {"type": "timeseries", "title": "P95 latency (ms)", "targets": [{"refId":"A","datasource":{"type":"prometheus","uid":"prometheus"},"expr": "histogram_quantile(0.95, sum(rate(qazcord_http_server_request_duration_ms_bucket[5m])) by (le))"}]},
+    {"type": "timeseries", "title": "Backend CPU seconds", "targets": [{"refId":"A","datasource":{"type":"prometheus","uid":"prometheus"},"expr": "rate(qazcord_process_cpu_seconds_total[5m])"}]},
+    {"type": "timeseries", "title": "Backend memory", "targets": [{"refId":"A","datasource":{"type":"prometheus","uid":"prometheus"},"expr": "qazcord_process_memory_bytes"}]},
+    {"type": "logs", "title": "Backend structured logs", "targets": [{"refId":"A","datasource":{"type":"loki","uid":"loki"},"expr": "{service_name=\"webfront\"}"}]}
   ]
 }

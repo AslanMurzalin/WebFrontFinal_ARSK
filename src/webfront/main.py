@@ -65,7 +65,12 @@ app = FastAPI(
 )
 app.add_middleware(TraceContextMiddleware)
 configure_cors(app, settings.parsed_cors_origins(), app_env=settings.app_env)
-configure_otel(app, settings.otel_exporter_otlp_endpoint, settings.otel_service_name)
+configure_otel(
+    app,
+    settings.otel_exporter_otlp_endpoint,
+    settings.otel_service_name,
+    db_engine=engine.sync_engine,
+)
 app.include_router(auth_router)
 app.include_router(users_router)
 app.include_router(guilds_router)

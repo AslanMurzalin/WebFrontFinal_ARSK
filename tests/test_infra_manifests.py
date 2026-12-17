@@ -1,4 +1,5 @@
 from pathlib import Path
+import json
 
 import yaml
 
@@ -55,6 +56,27 @@ def test_observability_ingress_requires_tls_and_basic_auth() -> None:
     assert annotations["nginx.ingress.kubernetes.io/auth-type"] == "basic"
     assert ingress["spec"]["tls"][0]["secretName"] == "observability-tls"
     assert ingress["spec"]["rules"][0]["host"] == "obs.__DOMAIN__"
+
+
+def test_lgtm_uses_image_native_grafana_provisioning_paths_and_uids() -> None:
+    stack = _load_all("infra/k8s/observability/lgtm.yaml")[0]
+    container = stack["spec"]["template"]["spec"]["containers"][0]
+    mounts = {mount["name"]: mount["mountPath"] for mount in container["volumeMounts"]}
+    assert mounts["dashboard-provider"] == "/otel-lgtm/grafana/conf/provisioning/dashboards/qazcord.yaml"
+    assert mounts["alerting"] == "/otel-lgtm/grafana/conf/provisioning/alerting/qazcord.yaml"
+    assert mounts["dashboards"] == "/otel-lgtm/grafana/dashboards/qazcord-red-use.json"
+    dashboard = json.loads(Path("infra/observability/grafana-dashboard.json").read_text(encoding="utf-8"))
+    datasource_uids = {
+        target["datasource"]["uid"]
+        for panel in dashboard["panels"]
+        for target in panel["targets"]
+    }
+    assert {"prometheus", "loki"} <= datasource_uids
+
+    alerting = Path("infra/k8s/observability/alerting-configmap.yaml").read_text(encoding="utf-8")
+    assert "qazcord_http_server_errors_total" in alerting
+    assert "qazcord_process_memory_bytes" in alerting
+    assert "webfront_http_" not in alerting
 
 
 def test_otel_configuration_has_no_static_credentials() -> None:

@@ -2,14 +2,14 @@ groups:
   - name: qazcord-slo
     rules:
       - alert: QazCordHighErrorRate
-        expr: rate(webfront_http_errors_total[5m]) / clamp_min(rate(webfront_http_requests_total[5m]), 1) > 0.01
+        expr: rate(qazcord_http_server_errors_total[5m]) / clamp_min(rate(qazcord_http_server_requests_total[5m]), 1) > 0.01
         for: 10m
         labels:
           severity: page
         annotations:
           summary: QazCord HTTP error budget burn
       - alert: QazCordDown
-        expr: webfront_up < 1
+        expr: absent(qazcord_process_memory_bytes)
         for: 2m
         labels:
           severity: page

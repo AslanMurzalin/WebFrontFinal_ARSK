@@ -13,7 +13,7 @@
 
 ## Backend telemetry
 
-Set `OTEL_EXPORTER_OTLP_ENDPOINT` to the in-cluster OTLP/HTTP endpoint (the deploy workflow uses `http://otel-lgtm.observability.svc.cluster.local:4318`). The application configures FastAPI, SQLAlchemy, Redis, and httpx instrumentation when this value is non-empty. `TraceContextMiddleware` preserves W3C trace IDs, returns `X-Trace-Id`, and emits JSON logs containing `trace_id` and an optional `user_id`; token/password-like values are redacted.
+Set `OTEL_EXPORTER_OTLP_ENDPOINT` to the in-cluster OTLP/HTTP endpoint (the deploy workflow uses `http://otel-lgtm.observability.svc.cluster.local:4318`). The application configures FastAPI, SQLAlchemy, Redis, and httpx instrumentation when this value is non-empty. SQLAlchemy is attached to the existing async database engine's `engine.sync_engine`, so database query spans are emitted in addition to connection spans. The regression test executes a bound query and verifies that the query span is present without exporting the bound value. `TraceContextMiddleware` preserves W3C trace IDs, returns `X-Trace-Id`, and emits JSON logs containing `trace_id` and an optional `user_id`; token/password-like values are redacted.
 
 ## Deployment checks
 
@@ -38,4 +38,4 @@ After deployment, an operator must verify:
 5. A request to the API carries `X-Trace-Id`; the same trace is visible in Grafana/Tempo and in a JSON API log line.
 6. The RED panels have data, USE panels are populated, and both provisioned alert rules evaluate as expected.
 
-No live cluster, DNS, TLS, dashboard-data, or alert-firing result is claimed by this change.
+No live cluster, DNS, TLS, dashboard-data, Tempo query-span, or alert-firing result is claimed by this change; Docker and a live cluster were not available for local verification.
