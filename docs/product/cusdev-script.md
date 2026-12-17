@@ -6,7 +6,7 @@ Status: **used for 8 counted interviews (R01–R08) and 8 gamer screening/follow
 
 A person who really takes part in a team or community that talks in chats and calls (study/project teams, dev teams, gaming groups, small-business teams). Primary segment for QazCord: **gaming and student communities of roughly 10-100 people.** Friends or family who are not genuine members of such a group do not count. Always log how the person was reached.
 
-*(Note: S01–S08 are 18–21-year-old gamers in smaller groups of 1–4 people plus random players; they are logged as screening/follow-up chats and not counted toward the 15 until verbatim quotes and a confirmed commitment date/contact are recorded.)*
+*(Note: S01–S08 are 19–21-year-old gamers in smaller groups of 1–4 people plus random players; they are logged as screening/follow-up chats and not counted toward the 15 until verbatim quotes and a confirmed commitment date/contact are recorded.)*
 
 ## Rules
 
