@@ -538,6 +538,43 @@ class RunStart:
     worktree_path: Path
 
 
+@dataclass(frozen=True)
+class PhoneRunReply:
+    """Safe response returned to a Telegram text/voice intake."""
+
+    status: str
+    intake_text: str
+    issue_url: str
+    pr_url: str | None = None
+
+
+async def run_phone_trigger(
+    orchestrator: Orchestrator,
+    github: GitHubCli,
+    worktrees: GitWorktreeManager,
+    intake_text: str,
+    *,
+    pr_url_resolver: Callable[[OrchestratorRun], str | None] | None = None,
+) -> PhoneRunReply:
+    """Create a phone-triggered issue and advance its durable run with adapters."""
+    normalized = intake_text.strip()
+    if not normalized:
+        raise ValueError("intake_text must not be empty")
+    title = f"Phone request: {normalized[:90]}"
+    body = (
+        "Created from an authorized Telegram intake.\n\n"
+        f"Request:\n{normalized}\n\n"
+        "The durable orchestrator owns the isolated worktree, QA gates, and human approval."
+    )
+    issue_number, issue_url = github.create_issue(title, body, label="phone-triggered")
+    run_start = await start_issue_run(
+        orchestrator, github, worktrees, title, body, issue_number=issue_number
+    )
+    state = await orchestrator.run_until_blocked(run_start.run_id)
+    pr_url = pr_url_resolver(state) if pr_url_resolver else None
+    return PhoneRunReply(state.status, normalized, issue_url, pr_url)
+
+
 async def start_issue_run(
     orchestrator: Orchestrator,
     github: GitHubCli,

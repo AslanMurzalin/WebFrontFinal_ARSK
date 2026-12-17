@@ -139,6 +139,32 @@ def test_phone_dev_webhook_rejects_missing_text_or_voice() -> None:
         build_phone_dev_result({"message": {}})
 
 
+def test_phone_webhook_delegates_to_configured_orchestrator_handler(client: TestClient) -> None:
+    async def handler(intake_text: str):
+        from webfront.integrations import PhoneDevResult
+
+        return PhoneDevResult(
+            status="awaiting_approval",
+            input_kind="text",
+            intake_text=intake_text,
+            issue_url="https://github.com/example/qazcord/issues/1",
+            pr_url="https://github.com/example/qazcord/pull/2",
+        )
+
+    app.state.phone_dev_handler = handler
+    try:
+        response = client.post(
+            "/api/v1/webhooks/telegram",
+            json={"message": {"text": "add voice reconnect"}},
+            headers={"X-Telegram-Bot-Api-Secret-Token": settings.telegram_webhook_secret},
+        )
+        assert response.status_code == 200
+        assert response.json()["issue_url"].endswith("/issues/1")
+        assert response.json()["pr_url"].endswith("/pull/2")
+    finally:
+        app.state.phone_dev_handler = None
+
+
 def test_ensure_bucket_ready_uses_configured_cors_origins(monkeypatch) -> None:
     from webfront import storage
     from webfront.config import Settings
