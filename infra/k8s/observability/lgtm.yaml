@@ -39,6 +39,16 @@ spec:
                 secretKeyRef:
                   name: observability-grafana-auth
                   key: admin-password
+            - name: TELEGRAM_BOT_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: observability-telegram-alerts
+                  key: bot-token
+            - name: TELEGRAM_CHAT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: observability-telegram-alerts
+                  key: chat-id
           volumeMounts:
             - name: data
               mountPath: /data
@@ -51,6 +61,12 @@ spec:
             - name: alerting
               mountPath: /otel-lgtm/grafana/conf/provisioning/alerting/qazcord.yaml
               subPath: qazcord.yaml
+            - name: telegram-contact-point
+              mountPath: /otel-lgtm/grafana/conf/provisioning/alerting/telegram-contact-point.yaml
+              subPath: telegram-contact-point.yaml
+            - name: telegram-policy
+              mountPath: /otel-lgtm/grafana/conf/provisioning/alerting/telegram-policy.yaml
+              subPath: telegram-policy.yaml
           resources:
             requests:
               cpu: "250m"
@@ -87,6 +103,12 @@ spec:
         - name: alerting
           configMap:
             name: otel-lgtm-alerting
+        - name: telegram-contact-point
+          configMap:
+            name: otel-lgtm-telegram-contact-point
+        - name: telegram-policy
+          configMap:
+            name: otel-lgtm-telegram-policy
 ---
 apiVersion: v1
 kind: Service

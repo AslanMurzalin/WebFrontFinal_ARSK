@@ -6,3 +6,4 @@ resources:
   - lgtm.yaml
   - dashboard-configmap.yaml
   - alerting-configmap.yaml
+  - telegram-configmap.yaml

@@ -39,6 +39,10 @@ output "app_secret_name" {
   value = aws_secretsmanager_secret.app.name
 }
 
+output "integration_secret_name" {
+  value = aws_secretsmanager_secret.integrations.name
+}
+
 output "aws_region" {
   value = var.aws_region
 }

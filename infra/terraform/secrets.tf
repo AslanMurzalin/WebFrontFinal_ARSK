@@ -64,6 +64,14 @@ resource "aws_secretsmanager_secret" "app" {
   recovery_window_in_days = 0
 }
 
+# Optional third-party credentials are entered directly in Secrets Manager after
+# Terraform creates this container. Their values are deliberately not managed
+# here or stored in Terraform state.
+resource "aws_secretsmanager_secret" "integrations" {
+  name                    = "${local.name_prefix}/integrations"
+  recovery_window_in_days = 0
+}
+
 resource "aws_secretsmanager_secret_version" "app" {
   secret_id = aws_secretsmanager_secret.app.id
 

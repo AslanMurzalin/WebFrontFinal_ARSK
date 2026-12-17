@@ -96,10 +96,24 @@ jobs:
       - name: Create Kubernetes secrets from AWS Secrets Manager
         run: |
           SECRET_JSON=$(aws secretsmanager get-secret-value --secret-id "${{ vars.APP_SECRET_NAME }}" --query SecretString --output text)
+          INTEGRATION_SECRET_NAME="qazcord-$ENV_NAME/integrations"
+          INTEGRATION_JSON=$(aws secretsmanager get-secret-value --secret-id "$INTEGRATION_SECRET_NAME" --query SecretString --output text)
           for key in $(echo "$SECRET_JSON" | jq -r 'keys[]'); do
             echo "::add-mask::$(echo "$SECRET_JSON" | jq -r --arg k "$key" '.[$k]')"
           done
+          for key in $(echo "$INTEGRATION_JSON" | jq -r 'keys[]'); do
+            echo "::add-mask::$(echo "$INTEGRATION_JSON" | jq -r --arg k "$key" '.[$k]')"
+          done
           j() { echo "$SECRET_JSON" | jq -r ".$1"; }
+          ij() { echo "$INTEGRATION_JSON" | jq -r ".$1"; }
+
+          for key in livekit_url livekit_api_key livekit_api_secret telegram_bot_token telegram_chat_id; do
+            value=$(ij "$key")
+            if [ -z "$value" ] || [ "$value" = "null" ]; then
+              echo "Missing required key '$key' in $INTEGRATION_SECRET_NAME"
+              exit 1
+            fi
+          done
 
           DB_NAME=$(j db_name)
           REDIS_URL=$(j redis_url)
@@ -120,8 +134,10 @@ jobs:
           DATABASE_URL=$DATABASE_URL
           REDIS_URL=$REDIS_URL
           JWT_SECRET=$(j jwt_secret)
-          VOICE_PROVIDER=mock
-          LIVEKIT_API_SECRET=$(j livekit_api_secret)
+          VOICE_PROVIDER=livekit
+          LIVEKIT_URL=$(ij livekit_url)
+          LIVEKIT_API_KEY=$(ij livekit_api_key)
+          LIVEKIT_API_SECRET=$(ij livekit_api_secret)
           TELEGRAM_PROVIDER=mock
           TELEGRAM_WEBHOOK_SECRET=$(j telegram_webhook_secret)
           OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-lgtm.observability.svc.cluster.local:4318
@@ -154,6 +170,10 @@ jobs:
           GRAFANA_AUTH=$(htpasswd -nbB admin "$GRAFANA_PASSWORD" | cut -d: -f2-)
           echo "::add-mask::$GRAFANA_AUTH"
           kubectl create namespace observability --dry-run=client -o yaml | kubectl apply -f -
+          kubectl -n observability create secret generic observability-telegram-alerts \
+            --from-literal=bot-token="$(ij telegram_bot_token)" \
+            --from-literal=chat-id="$(ij telegram_chat_id)" \
+            --dry-run=client -o yaml | kubectl apply -f -
           kubectl -n observability create secret generic observability-grafana-auth \
             --from-literal=admin-password="$GRAFANA_PASSWORD" \
             --from-literal=auth="admin:$GRAFANA_AUTH" \
@@ -212,6 +232,7 @@ jobs:
             kubectl -n "$NAMESPACE" rollout undo deploy/qazcord-frontend || true
             exit 1
           fi
+          kubectl -n observability rollout status deploy/otel-lgtm --timeout=300s
 
       - name: Smoke test
         run: |
