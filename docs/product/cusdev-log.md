@@ -1,6 +1,6 @@
 # CusDev interview log
 
-Status: **8 interviews recorded and counted (R01-R08; target 15).** Their quotes are verbatim (Russian, typos kept). Source and date/method were not recorded for R01-R08. Only one of the 8 (R08) is a gamer; most of them are general student/work teams. **Gamer chats (S01-S08) are screening/follow-up notes only and are NOT yet counted toward the 15** (see the section after R08). Names and university names are redacted as `[...]`. Persona lines contain **only what the respondent said**; nothing was added to make a respondent look like a better fit.
+Status: **8 interviews recorded and counted (R01-R08; target 15).** Their quotes are verbatim (Russian, typos kept). Source and date/method were not recorded for R01-R08. Only one of the 8 (R08) is a gamer; most of them are general student/work teams. **Gamer chats (S01-S08) are screening/follow-up notes only and are NOT yet counted toward the 15** (see the section after R08). Persona lines contain **only what the respondent said**; nothing was added to make a respondent look like a better fit.
 
 Questions asked of R01-R08 (not every person got every question):
 Q1 role + team size · Q2 what breaks when several topics run in one chat/call · Q3 which chats/tools are linked, what is moved by hand · Q4 missed deadlines/rework from lost context and its cost · Q5 last week when chats broke focus · Q6 how old agreements are found · Q7 hours per week catching up.
