@@ -1,6 +1,6 @@
 # CusDev synthesis
 
-Status: **interim. Based on 8 counted interviews (R01-R08; target 15)** plus **8 gamer screening/follow-up chats (S01-S08; ages 18–21)** that are not yet counted toward the 15 because they contain interviewer summaries rather than verbatim quotes and lack confirmed test dates/contacts (see `cusdev-log.md`). Counts below match the log exactly. Update after any further answers.
+Status: **interim. Based on 8 counted interviews (R01-R08; target 15)** plus **8 gamer screening/follow-up chats (S01-S08; ages 19–21)** that are not yet counted toward the 15 because they contain interviewer summaries rather than verbatim quotes and lack confirmed test dates/contacts (see `cusdev-log.md`). Counts below match the log exactly. Update after any further answers.
 
 ## Top 3 observed pains (R01-R08, counted)
 
@@ -15,7 +15,7 @@ Cost evidence in R01-R08 is small and self-reported: 1-2 hours per week, some re
 ## What this says about the gamer wedge (R08 + S01-S08)
 
 - **The gamer wedge is partially explored but still not formally validated.** Only 1 of the 8 counted respondents is a gamer (R08), and he reports no pain: his group uses Telegram/WhatsApp for text and Discord for voice and says things are «досконально обговаривается».
-- **However, the 8 gamer screening/follow-up chats (S01-S08, ages 18–21) show concrete voice, joining, and call-stability friction:**
+- **However, the 8 gamer screening/follow-up chats (S01-S08, ages 19–21) show concrete voice, joining, and call-stability friction:**
   - **Apps used while playing:** Discord 4 (S01, S03, S04, S06), WhatsApp 4 (S02, S06, S07, S08), Telegram 1 (S07), in-game CS2 chat/voice 1 (S05). *(S06 and S07 use two apps.)*
   - **Breakdowns reported (7 of 8):** mic/voice cut out (S06, ~5 min), friend couldn't join Discord server (S01, ~10 min), teammate's mic stopped working (S04, 5–10 min), WhatsApp call dropped / interrupted by incoming calls (S02, 3–5 min), poor internet lowered WhatsApp call quality (S08, 5–10 min), awkward switching between Telegram and WhatsApp (S07, a few min), hard to coordinate with random CS2 players (S05). Only S03 reported no breakdown.
   - **Willingness to pay:** **1 of 8** reported paying — **$9.99 for Discord Nitro** (S03); 7 reported paying $0.
