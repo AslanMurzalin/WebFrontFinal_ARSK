@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>QazCord - Final Defense</title>
+<style>
+@page { size: 13.333in 7.5in; margin: 0; }
+* { box-sizing: border-box; }
+body { margin: 0; font-family: Arial, Helvetica, sans-serif; color: #172235; background: #e9eef5; }
+.slide { width: 13.333in; height: 7.5in; padding: .55in .68in .42in; background: #f8fafc; page-break-after: always; position: relative; overflow: hidden; }
+.slide:last-child { page-break-after: auto; }
+.kicker { color:#145eea; text-transform:uppercase; letter-spacing:.08em; font-weight:700; font-size:14px; }
+h1 { font-size: 38px; line-height:1.08; margin:18px 0 8px; letter-spacing:-.03em; }
+h2 { font-size: 24px; margin: 0 0 12px; }
+h3 { font-size: 17px; margin: 0 0 6px; }
+p, li { font-size: 16px; line-height:1.35; color:#5c6b7d; }
+.sub { font-size:20px; margin:0 0 25px; }
+.rule { border-top:2px solid #172235; margin:14px 0 28px; }
+.grid2 { display:grid; grid-template-columns:1fr 1fr; gap:30px; }
+.grid3 { display:grid; grid-template-columns:repeat(3,1fr); gap:18px; }
+.grid4 { display:grid; grid-template-columns:repeat(4,1fr); gap:14px; }
+.card { background:#fff; border:1px solid #d9e1eb; border-radius:12px; padding:18px; min-height:125px; }
+.blue { color:#145eea; } .teal { color:#058b98; } .amber { color:#a96800; } .red { color:#be3f3b; }
+.pill { display:inline-block; border-radius:999px; padding:5px 12px; font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.04em; }
+.pass { background:#daf3ef; color:#087d87; } .partial { background:#fff0cc; color:#9b6200; } .notrun { background:#fde5e3; color:#b33c38; }
+.metric { font-size:48px; font-weight:700; color:#145eea; line-height:1; }
+.metric-label { font-size:17px; color:#5c6b7d; margin-top:8px; }
+.flow { display:grid; grid-template-columns:repeat(6,1fr); gap:10px; align-items:stretch; }
+.step { border:1px solid #ced8e4; background:#fff; border-radius:10px; padding:14px 10px; }
+.step b { color:#145eea; font-size:13px; }
+.step strong { display:block; font-size:19px; margin:12px 0 7px; }
+.step span { color:#5c6b7d; font-size:14px; }
+.bar { background:#102442; color:white; border-radius:10px; padding:18px 24px; font-size:23px; font-weight:700; }
+.footer { position:absolute; bottom:18px; left:.68in; right:.68in; border-top:1px solid #d9e1eb; padding-top:8px; color:#647387; font-size:11px; display:flex; justify-content:space-between; }
+.small { font-size:13px; }
+ul { margin-top:8px; padding-left:21px; }
+.evidence { border-left:4px solid #145eea; padding-left:14px; margin:9px 0; }
+code { background:#edf2f8; padding:2px 4px; border-radius:4px; font-size:13px; }
+</style>
+</head>
+<body>
+<section class="slide">
+  <div class="kicker">QazCord / Final defense</div>
+  <h1>Organized conversation for small teams:<br>chat, voice, and recovery.</h1>
+  <p class="sub">A real FastAPI + Next.js vertical slice, deployed through issue-first engineering.</p>
+  <div class="grid2" style="margin-top:55px;align-items:center">
+    <div><h2>What we built</h2><p>Guilds, role-aware channels, sequenced messages, WebSocket fan-out, file uploads, LiveKit voice, Telegram monitoring configuration, and a durable orchestrator foundation.</p><span class="pill pass">verified in repo / CI</span></div>
+    <div class="card" style="height:240px;background:#edf4ff"><h2 class="blue">The honest thesis</h2><p style="font-size:23px;color:#172235">The value is continuity: history repairs gaps, voice is one click, and operations leave an auditable trail.</p></div>
+  </div>
+  <div class="footer"><span>QAZCORD · 7-MINUTE PRESENTATION</span><span>01</span></div>
+</section>
+
+<section class="slide">
+  <div class="kicker">01 / Product</div>
+  <h1>Customer evidence changed the wedge.</h1>
+  <p class="sub">The interviews support workflow friction, but do not yet prove willingness to pay.</p>
+  <div class="grid4" style="margin:30px 0">
+    <div class="card"><div class="metric">15</div><div class="metric-label">interview records in the repo</div></div>
+    <div class="card"><div class="metric">2</div><div class="metric-label">concrete follow-up actions</div></div>
+    <div class="card"><div class="metric red">$0</div><div class="metric-label">reported willingness to pay</div></div>
+    <div class="card"><div class="metric red">0</div><div class="metric-label">verified external users in repo</div></div>
+  </div>
+  <div class="grid2">
+    <div><h2>Pain signals</h2><p>Missed messages, lost decisions, and manual transfer between Telegram/WhatsApp and task or code tools.</p><p>That points to a lightweight context-and-continuity wedge.</p></div>
+    <div><h2>Counter-signals</h2><p>Several respondents had no urgent pain or declined switching. Interviews happened after the prototype existed.</p><span class="pill partial">partial validation</span></div>
+  </div>
+  <div class="footer"><span>Source: docs/product/cusdev-*.md · all claims remain explicitly qualified</span><span>02</span></div>
+</section>
+
+<section class="slide">
+  <div class="kicker">01 / Product rubric</div>
+  <h1>What is proven, what is still a human task.</h1>
+  <div class="grid2" style="margin-top:28px">
+    <div class="card"><h2 class="teal">Evidence we can defend</h2><ul><li>Track B scope: team chat + voice, not a full Discord clone.</li><li>Mom Test script, anonymized log, synthesis, and explicit limitations.</li><li>Unit-economics table with assumptions and official-price citations.</li><li>Three real user-facing post-launch changes are traceable in git/PR history where evidence exists.</li></ul></div>
+    <div class="card"><h2 class="amber">Do not overclaim</h2><ul><li>20 external users or 5 pilots: not evidenced.</li><li>Three AI-era demand/WTP proofs: incomplete.</li><li>Revenue, retention, LOIs and paid deposits: not run.</li><li>Correct next step: run experiments and append evidence, not estimates.</li></ul></div>
+  </div>
+  <div class="bar" style="margin-top:28px">Our product decision: optimize for reliable team context first; treat adoption and WTP as open experiments.</div>
+  <div class="footer"><span>Rubric link: Part 1 · validation artifacts are in docs/product/</span><span>03</span></div>
+</section>
+
+<section class="slide">
+  <div class="kicker">02 / Architecture</div>
+  <h1>A real-time system with explicit state boundaries.</h1>
+  <p class="sub">The product path is simple enough to explain and has a concrete recovery invariant.</p>
+  <div class="flow" style="grid-template-columns:repeat(5,1fr);margin-top:34px">
+    <div class="step"><b>CLIENT</b><strong>Next.js</strong><span>REST + WebSocket<br>reconnect + backfill</span></div>
+    <div class="step"><b>API</b><strong>FastAPI</strong><span>JWT auth, guild RBAC, messages, uploads</span></div>
+    <div class="step"><b>STATE</b><strong>Postgres</strong><span>Alembic migrations<br>monotonic channel seq</span></div>
+    <div class="step"><b>FAN-OUT</b><strong>Redis</strong><span>Pub/Sub across API pods<br>rate-limit state</span></div>
+    <div class="step"><b>INTEGRATIONS</b><strong>LiveKit / S3 / Telegram</strong><span>mocked tests + signed webhooks</span></div>
+  </div>
+  <div class="grid2" style="margin-top:36px"><div><h2 class="teal">Core invariant</h2><p>History is the source of truth. On reconnect, the client requests messages after its last complete sequence and merges by ID/sequence.</p></div><div><h2 class="amber">Known boundaries</h2><p>Telegram notification worker, full circuit-breakers, and live external provider execution remain partial or needs-human.</p></div></div>
+  <div class="footer"><span>Source: docs/specs/PRD.md, ARCHITECTURE.md, DATA_MODEL.md</span><span>04</span></div>
+</section>
+
+<section class="slide">
+  <div class="kicker">02 / AI-native engineering</div>
+  <h1>Every change leaves an evidence trail.</h1>
+  <p class="sub">Issue → spec → isolated branch → tests → QA verdict → merge.</p>
+  <div class="flow" style="margin-top:34px">
+    <div class="step"><b>01</b><strong>Issue</strong><span>labeled scope + acceptance criteria</span></div>
+    <div class="step"><b>02</b><strong>Review</strong><span>PM / design / engineering checks</span></div>
+    <div class="step"><b>03</b><strong>Build</strong><span>branch or worktree, small commits</span></div>
+    <div class="step"><b>04</b><strong>QA</strong><span>unit, integration, E2E, security</span></div>
+    <div class="step"><b>05</b><strong>PR</strong><span>Closes #N, evidence-rich body</span></div>
+    <div class="step" style="background:#edf4ff"><b>06</b><strong>Gate</strong><span>human approval before production</span></div>
+  </div>
+  <div class="grid3" style="margin-top:32px">
+    <div class="card"><h3>Durable orchestrator</h3><p>Persisted nodes, retries, lease recovery, token/USD budgets, branch/worktree command construction.</p><span class="pill pass">tested</span></div>
+    <div class="card"><h3>Custom skills</h3><p>Domain invariants, OpenAPI drift auditing, load bottleneck analysis, QA/review workflows.</p><span class="pill pass">evidence logged</span></div>
+    <div class="card"><h3>Security gates</h3><p>Issue-reference, gitleaks, migrations, backend/frontend and E2E checks run in CI.</p><span class="pill pass">CI green</span></div>
+  </div>
+  <div class="footer"><span>Example: PR #147 · CI run 50112847814</span><span>05</span></div>
+</section>
+
+<section class="slide">
+  <div class="kicker">03 / Feature demo</div>
+  <h1>One feature: resilient real-time text chat.</h1>
+  <p class="sub">A brief disconnect does not silently lose a message range.</p>
+  <div class="flow" style="margin-top:36px">
+    <div class="step"><b>01 SEND</b><strong>client_nonce</strong><span>optimistic UI</span></div>
+    <div class="step"><b>02 STORE</b><strong>Postgres</strong><span>channel sequence</span></div>
+    <div class="step"><b>03 FAN-OUT</b><strong>Redis Pub/Sub</strong><span>WebSocket event</span></div>
+    <div class="step"><b>04 DROP</b><strong>socket reconnects</strong><span>last complete seq is retained</span></div>
+    <div class="step" style="background:#e2f6f2"><b>05 RECOVER</b><strong>after_seq</strong><span>REST backfill</span></div>
+  </div>
+  <div class="grid2" style="margin-top:44px"><div class="card"><h2>Acceptance proof</h2><p>Tests cover idempotent retry, monotonic sequencing, gapless backfill, Redis fan-out, permissions and reconnect behavior.</p></div><div class="card" style="background:#edf4ff"><h2 class="blue">Demo script</h2><p>Open two sessions, send a message, stop one socket briefly, reconnect, and show the missing range returning exactly once.</p></div></div>
+  <div class="footer"><span>Feature chosen for demo because it exposes the product's strongest invariant</span><span>06</span></div>
+</section>
+
+<section class="slide">
+  <div class="kicker">03 / Quality & security</div>
+  <h1>Quality gates are executable, not decorative.</h1>
+  <div class="grid3" style="margin-top:30px">
+    <div class="card"><h2 class="teal">Backend</h2><p>Pytest unit/integration coverage, RBAC and IDOR checks, migrations, signed LiveKit/Telegram webhooks, redaction tests.</p><span class="pill pass">CI pass</span></div>
+    <div class="card"><h2 class="teal">Frontend</h2><p>Lint, unit tests, OpenAPI type checks, production build and Playwright E2E workflow.</p><span class="pill pass">CI pass</span></div>
+    <div class="card"><h2 class="teal">Supply chain</h2><p>Issue traceability, gitleaks, pinned images, Kustomize rendering and deployment smoke gate.</p><span class="pill pass">CI pass</span></div>
+  </div>
+  <div class="rule"></div>
+  <div class="grid2"><div><h2>Evidence anchors</h2><p class="evidence">PR #147: infra fix, QA PASS, full CI green.</p><p class="evidence">PR #145: audit artifact, QA PASS, full CI green.</p><p class="evidence">OpenAPI drift and manifest tests remain repeatable local gates.</p></div><div><h2 class="amber">Security boundary</h2><p>No secrets in git. Production-only items (real domain, external load, chaos, phone alert delivery) are presented as not run when not verified.</p></div></div>
+  <div class="footer"><span>Security conclusion: strong repository controls; live operational proof is separate</span><span>07</span></div>
+</section>
+
+<section class="slide">
+  <div class="kicker">04 / Infrastructure & load</div>
+  <h1>Production-shaped infrastructure, with an honest operations boundary.</h1>
+  <div class="grid2" style="margin-top:28px">
+    <div class="card"><h2 class="blue">Implemented shape</h2><ul><li>AWS ECR/EKS workflow with GitHub OIDC.</li><li>Terraform, Kustomize, probes, resources, ingress/TLS templates.</li><li>LGTM stack, RED/USE dashboards, alert provisioning and Telegram contact-point configuration.</li><li>Deploy workflow includes migrations, rollout and smoke test gates.</li></ul></div>
+    <div class="card"><h2 class="amber">Not run / needs human</h2><ul><li>Seven cloud load tiers: 1K–100K.</li><li>Browser Core Web Vitals under load.</li><li>Backup restore and two chaos drills.</li><li>End-to-end AI On-Call diagnostic packet.</li><li>Current LGTM pod rollout still needs cluster follow-up after the OOM fix.</li></ul></div>
+  </div>
+  <div class="grid4" style="margin-top:30px"><div class="card"><div class="metric teal" style="font-size:32px">10 / 100</div><div class="metric-label">local VU checks recorded</div></div><div class="card"><div class="metric red" style="font-size:32px">7</div><div class="metric-label">required cloud tiers not run</div></div><div class="card"><div class="metric teal" style="font-size:32px">0</div><div class="metric-label">health endpoint load tests</div></div><div class="card"><div class="metric partial" style="font-size:26px;color:#a96800">PARTIAL</div><div class="metric-label">live ops evidence</div></div></div>
+  <div class="footer"><span>Never convert a template or a local run into a production metric</span><span>08</span></div>
+</section>
+
+<section class="slide">
+  <div class="kicker">05 / Defense close</div>
+  <h1>Why this can score well — and what still decides the grade.</h1>
+  <div class="grid2" style="margin-top:26px">
+    <div class="card"><h2 class="teal">Strong, defensible points</h2><ul><li>Clear Track B wedge and explicit validation limits.</li><li>Real stateful messaging invariant with a demonstrable recovery flow.</li><li>Issue-first AI-native process with durable orchestration and QA evidence.</li><li>CI, security scanning, migrations and AWS deployment workflow.</li><li>Honest operational boundary instead of fabricated numbers.</li></ul></div>
+    <div class="card"><h2 class="amber">The 85-point path</h2><ul><li>Show real interview ownership and 3 demand experiments.</li><li>Bring verified user/pilot and funnel evidence.</li><li>Run and archive the seven load tiers with browser metrics.</li><li>Complete restore/chaos drills and Telegram alert proof.</li><li>Submit this deck plus the public-repo `.txt` to Moodle.</li></ul></div>
+  </div>
+  <div class="bar" style="margin-top:30px">Claim we can defend today: a deployed, testable, multi-service vertical slice with a real AI-native delivery loop — not yet a fully validated, load-proven production business.</div>
+  <p class="small" style="margin-top:20px">Q&A ownership: each teammate should explain one subsystem, one test, one trade-off, and one limitation without reading the slides.</p>
+  <div class="footer"><span>QAZCORD · thank you</span><span>09</span></div>
+</section>
+</body></html>
