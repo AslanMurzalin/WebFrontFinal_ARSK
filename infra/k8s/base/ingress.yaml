@@ -17,7 +17,7 @@ metadata:
       more_set_headers "X-Content-Type-Options: nosniff";
       more_set_headers "X-Frame-Options: DENY";
       more_set_headers "Referrer-Policy: strict-origin-when-cross-origin";
-      more_set_headers "Permissions-Policy: geolocation=(), microphone=(), camera=()";
+      more_set_headers "Permissions-Policy: geolocation=(), microphone=(self), camera=()";
       more_set_headers "Content-Security-Policy: frame-ancestors 'none'";
 spec:
   ingressClassName: nginx
