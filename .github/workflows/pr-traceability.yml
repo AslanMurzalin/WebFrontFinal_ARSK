@@ -1,0 +1,26 @@
+name: PR traceability
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  issue-reference:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require an issue reference
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        shell: bash
+        run: |
+          text="$PR_TITLE\n$PR_BODY"
+          if ! printf '%b' "$text" | grep -Eiq '(^|[^[:alnum:]])(closes|closed|close|fixes|fixed|fix|resolves|resolved|resolve|refs)[[:space:]]+#[0-9]+'; then
+            echo "PR must reference a GitHub issue with Closes/Refs #N."
+            exit 1
+          fi
+          echo "Issue reference found."
