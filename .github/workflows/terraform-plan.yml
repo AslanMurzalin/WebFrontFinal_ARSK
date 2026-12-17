@@ -31,7 +31,7 @@ jobs:
             -backend-config="region=${{ vars.AWS_REGION }}" \
             -backend-config="dynamodb_table=qazcord-tflock" \
             -backend-config="encrypt=true"
-      - name: Plan (read-only, no lock)
+      - name: Plan (read-only, with remote state lock)
         run: |
-          terraform plan -input=false -lock=false -no-color -var="aws_region=${{ vars.AWS_REGION }}" | tee plan.txt
+          terraform plan -input=false -lock-timeout=5m -no-color -var="aws_region=${{ vars.AWS_REGION }}" | tee plan.txt
           { echo '### Terraform plan'; echo '```'; tail -n 60 plan.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
