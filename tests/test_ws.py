@@ -424,6 +424,51 @@ def test_typing_start_requires_guild_membership_and_channel_ownership(client: Te
         assert typing_evt["channel_id"] == chan_a
 
 
+def test_voice_join_rejects_non_member_and_non_voice_channel_idor(client: TestClient) -> None:
+    owner_token = client.post(
+        "/api/v1/auth/register",
+        json={"email": "voice_owner@example.kz", "username": "voice_owner", "display_name": "Voice Owner", "password": "supersecretpassword"},
+    ).json()["access_token"]
+    guild = client.post(
+        "/api/v1/guilds",
+        json={"name": "Voice Access Guild"},
+        headers={"Authorization": f"Bearer {owner_token}"},
+    ).json()
+    channels = client.get(
+        f"/api/v1/guilds/{guild['id']}/channels",
+        headers={"Authorization": f"Bearer {owner_token}"},
+    ).json()
+    text_channel_id = channels[0]["id"]
+    voice_channel_id = channels[1]["id"]
+
+    outsider_token = client.post(
+        "/api/v1/auth/register",
+        json={"email": "voice_outsider@example.kz", "username": "voice_outsider", "display_name": "Voice Outsider", "password": "supersecretpassword"},
+    ).json()["access_token"]
+
+    with client.websocket_connect("/ws") as outsider_ws:
+        outsider_ws.send_json({"op": "AUTH", "token": outsider_token})
+        assert outsider_ws.receive_json()["op"] == "READY"
+
+        outsider_ws.send_json({"op": "voice.join", "channel_id": voice_channel_id})
+        assert outsider_ws.receive_json() == {
+            "op": "ERROR",
+            "code": "FORBIDDEN",
+            "detail": "Not authorized for target voice channel",
+        }
+
+        # A text-channel ID must not be accepted as a voice room even by a member.
+        with client.websocket_connect("/ws") as owner_ws:
+            owner_ws.send_json({"op": "AUTH", "token": owner_token})
+            assert owner_ws.receive_json()["op"] == "READY"
+            owner_ws.send_json({"op": "voice.join", "channel_id": text_channel_id})
+            assert owner_ws.receive_json() == {
+                "op": "ERROR",
+                "code": "FORBIDDEN",
+                "detail": "Not authorized for target voice channel",
+            }
+
+
 def test_websocket_auth_timeout_closes_with_4001(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
     from starlette.websockets import WebSocketDisconnect
 
