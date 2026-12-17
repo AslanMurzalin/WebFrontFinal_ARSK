@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta, timezone
 import hashlib
 import hmac
+import inspect
 import secrets
 from uuid import UUID, uuid4
 
@@ -52,6 +53,7 @@ class PhoneDevResult(BaseModel):
     status: str
     input_kind: str
     intake_text: str
+    run_id: str | None = None
     issue_url: str | None = None
     preview_url: str | None = None
     pr_url: str | None = None
@@ -79,7 +81,29 @@ def build_phone_dev_result(update: dict[str, object]) -> PhoneDevResult:
     if not isinstance(text, str) or not text.strip():
         raise ValueError("Telegram message requires text or voice")
     return PhoneDevResult(status="accepted", input_kind="text", intake_text=text.strip())
-    expires_in: int = 300
+
+
+def parse_telegram_dev_command(update: dict[str, object]) -> tuple[int, int, str]:
+    """Extract a /dev task and Telegram identity from a text update."""
+    message = update.get("message")
+    if not isinstance(message, dict):
+        raise ValueError("Telegram update must contain message")
+    sender = message.get("from")
+    chat = message.get("chat")
+    sender_id = sender.get("id") if isinstance(sender, dict) else None
+    chat_id = chat.get("id") if isinstance(chat, dict) else None
+    if not isinstance(sender_id, int) or not isinstance(chat_id, int):
+        raise ValueError("Telegram update must contain sender and chat IDs")
+    text = message.get("text")
+    if not isinstance(text, str):
+        raise ValueError("Only text /dev commands are supported")
+    command, _, task = text.strip().partition(" ")
+    if command != "/dev" or not task.strip():
+        raise ValueError("Use /dev <task>")
+    task = task.strip()
+    if len(task) > 2000:
+        raise ValueError("Task must be at most 2000 characters")
+    return sender_id, chat_id, task
 
 
 class VoiceTokenResponse(BaseModel):
@@ -211,17 +235,76 @@ async def telegram_webhook(
     request: Request,
     x_telegram_bot_api_secret_token: str | None = Header(default=None),
 ) -> PhoneDevResult:
-    """Verify Telegram webhook secret header and process bot updates."""
+    """Authorize a Telegram sender, deduplicate the update, and hand off /dev tasks."""
     if not x_telegram_bot_api_secret_token or not hmac.compare_digest(
         x_telegram_bot_api_secret_token, settings.telegram_webhook_secret
     ):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid Telegram webhook secret")
     update = await request.json()
+    # Backward-compatible local adapter contract used by existing integrations.
+    # Real Telegram updates always include update_id/from/chat and take the
+    # authenticated, deduplicated dispatcher path below.
+    legacy_handler = getattr(request.app.state, "phone_dev_handler", None)
+    if (
+        legacy_handler is not None
+        and isinstance(update, dict)
+        and "update_id" not in update
+        and isinstance(update.get("message"), dict)
+        and isinstance(update["message"].get("text"), str)
+    ):
+        legacy_result = legacy_handler(update["message"]["text"].strip())
+        if inspect.isawaitable(legacy_result):
+            legacy_result = await legacy_result
+        return legacy_result if isinstance(legacy_result, PhoneDevResult) else PhoneDevResult.model_validate(legacy_result)
     try:
-        result = build_phone_dev_result(update)
+        if not isinstance(update, dict):
+            raise ValueError("Telegram update must be an object")
+        update_id = update.get("update_id")
+        if not isinstance(update_id, int):
+            raise ValueError("Telegram update requires an integer update_id")
+        sender_id, chat_id, task = parse_telegram_dev_command(update)
     except (TypeError, ValueError) as exc:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
-    handler = getattr(request.app.state, "phone_dev_handler", None)
-    if handler is not None:
-        result = await handler(result.intake_text)
-    return result
+    allowed_senders = settings.parsed_telegram_allowed_user_ids()
+    if sender_id not in allowed_senders:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Telegram sender is not authorized")
+
+    dispatcher = getattr(request.app.state, "telegram_dev_dispatcher", None)
+    redis_client = getattr(request.app.state, "rate_limit_redis", None)
+    if dispatcher is None or redis_client is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Phone-to-Dev runner is not configured",
+        )
+
+    dedupe_key = f"telegram:dev:update:{update_id}"
+    reserved = await redis_client.set(dedupe_key, "processing", nx=True, ex=7 * 24 * 60 * 60)
+    if not reserved:
+        previous = await redis_client.get(dedupe_key)
+        if previous and previous != b"processing" and previous != "processing":
+            if isinstance(previous, bytes):
+                previous = previous.decode("utf-8")
+            try:
+                return PhoneDevResult.model_validate_json(previous)
+            except (ValueError, TypeError):
+                pass
+        return PhoneDevResult(status="processing", input_kind="text", intake_text=task)
+
+    try:
+        outcome = dispatcher(task=task, update_id=update_id, sender_id=sender_id, chat_id=chat_id)
+        if inspect.isawaitable(outcome):
+            outcome = await outcome
+        result = outcome if isinstance(outcome, PhoneDevResult) else PhoneDevResult.model_validate(outcome)
+        if result.status == "accepted" and (not result.run_id or not result.issue_url):
+            raise ValueError("Runner must return the persisted run ID and GitHub Issue URL")
+        cached_result = result.model_dump_json()
+        await redis_client.set(dedupe_key, cached_result, ex=7 * 24 * 60 * 60)
+        return result
+    except Exception as exc:
+        await redis_client.delete(dedupe_key)
+        if isinstance(exc, HTTPException):
+            raise
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Phone-to-Dev runner could not accept the task",
+        ) from exc

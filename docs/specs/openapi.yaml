@@ -1098,12 +1098,13 @@ components:
       properties:
         status:
           type: string
-          enum: [accepted]
         input_kind:
           type: string
           enum: [text, voice]
         intake_text:
           type: string
+        run_id:
+          type: [string, 'null']
         issue_url:
           type: [string, 'null']
           format: uri

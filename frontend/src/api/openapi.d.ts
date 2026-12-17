@@ -1349,11 +1349,11 @@ export interface components {
             expires_in: number;
         };
         PhoneDevResult: {
-            /** @enum {string} */
-            status: "accepted";
+            status: string;
             /** @enum {string} */
             input_kind: "text" | "voice";
             intake_text: string;
+            run_id?: string | null;
             /** Format: uri */
             issue_url?: string | null;
             /** Format: uri */

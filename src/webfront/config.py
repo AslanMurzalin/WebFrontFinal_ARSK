@@ -30,6 +30,7 @@ class Settings(BaseSettings):
     telegram_provider: str = "mock"
     telegram_bot_username: str = "webfront_dev_bot"
     telegram_webhook_secret: str = "dev-telegram-webhook-secret"
+    telegram_allowed_user_ids: str = ""
     auth_register_rate_limit: int = 3
     otel_exporter_otlp_endpoint: str = ""
     otel_service_name: str = "webfront"
@@ -55,6 +56,13 @@ class Settings(BaseSettings):
         if "*" in origins:
             raise ValueError("Wildcard '*' is not allowed in CORS_ORIGINS when credentials are enabled")
         return origins
+
+    def parsed_telegram_allowed_user_ids(self) -> set[int]:
+        """Parse Telegram sender IDs configured as a comma-separated allowlist."""
+        try:
+            return {int(value.strip()) for value in self.telegram_allowed_user_ids.split(",") if value.strip()}
+        except ValueError as exc:
+            raise ValueError("TELEGRAM_ALLOWED_USER_IDS must contain comma-separated integer IDs") from exc
 
 
 settings = Settings()
