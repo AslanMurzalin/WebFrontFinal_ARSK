@@ -7,7 +7,7 @@ def _load(path: str) -> dict:
     return yaml.safe_load(Path(path).read_text(encoding="utf-8"))
 
 
-def test_ingress_covers_kz_hosts_and_security_controls() -> None:
+def test_ingress_covers_site_hosts_and_security_controls() -> None:
     ingress = _load("infra/k8s/base/ingress.yaml")
     annotations = ingress["metadata"]["annotations"]
     assert annotations["cert-manager.io/cluster-issuer"] == "letsencrypt-prod"
@@ -16,15 +16,16 @@ def test_ingress_covers_kz_hosts_and_security_controls() -> None:
     assert annotations["nginx.ingress.kubernetes.io/limit-rps"] == "60"
     assert annotations["nginx.ingress.kubernetes.io/limit-connections"] == "50"
     assert {host for item in ingress["spec"]["tls"] for host in item["hosts"]} == {
-        "app.qazcord.kz", "api.qazcord.kz", "dev.qazcord.kz", "obs.qazcord.kz"
+        "app.qazcord.site", "api.qazcord.site"
     }
     assert {rule["host"] for rule in ingress["spec"]["rules"]} == {
-        "app.qazcord.kz", "api.qazcord.kz", "dev.qazcord.kz", "obs.qazcord.kz"
+        "app.qazcord.site", "api.qazcord.site"
     }
 
 
 def test_cluster_issuer_uses_acme_without_committed_keys() -> None:
-    issuer = _load("infra/k8s/base/cluster-issuer.yaml")
+    issuer_path = Path("infra/k8s/cluster/cluster-issuer.yaml")
+    issuer = _load(str(issuer_path))
     assert issuer["spec"]["acme"]["server"].startswith("https://acme")
     assert "privateKeySecretRef" in issuer["spec"]["acme"]
-    assert "tls.key" not in Path("infra/k8s/base/cluster-issuer.yaml").read_text()
+    assert "tls.key" not in issuer_path.read_text()
