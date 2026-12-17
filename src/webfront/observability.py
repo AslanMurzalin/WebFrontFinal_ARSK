@@ -4,6 +4,7 @@ from contextvars import ContextVar
 import json
 import logging
 import re
+import socket
 import tracemalloc
 import time
 from uuid import uuid4
@@ -198,7 +199,7 @@ def configure_otel(
     provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter(endpoint=normalized)))
     trace.set_tracer_provider(provider)
 
-    resource_attrs = Resource.create({"service.name": service_name})
+    resource_attrs = Resource.create({"service.name": service_name, "service.instance.id": socket.gethostname()})
     metric_reader = PeriodicExportingMetricReader(
         OTLPMetricExporter(endpoint=normalized.replace("/v1/traces", "/v1/metrics")),
         export_interval_millis=15_000,
