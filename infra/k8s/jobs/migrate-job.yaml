@@ -1,0 +1,29 @@
+# Pre-deploy Alembic migration. Rendered with envsubst by .github/workflows/deploy.yml.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: qazcord-migrate-${JOB_SUFFIX}
+  namespace: ${NAMESPACE}
+spec:
+  backoffLimit: 1
+  ttlSecondsAfterFinished: 3600
+  template:
+    spec:
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+      containers:
+        - name: migrate
+          image: ${BACKEND_IMAGE}
+          command: ["alembic", "upgrade", "head"]
+          envFrom:
+            - secretRef:
+                name: qazcord-secrets
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "500m"
+              memory: "384Mi"

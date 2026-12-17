@@ -31,3 +31,9 @@ out/
 frontend/test-results/
 frontend/playwright-report/
 frontend/e2e/.e2e-temp.db*
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+.terraform.lock.hcl.bak

@@ -4,8 +4,8 @@ metadata:
   name: letsencrypt-prod
 spec:
   acme:
-    # Replace with an owned operational mailbox before applying in a cluster.
-    email: platform@example.kz
+    # __LETSENCRYPT_EMAIL__ is substituted by infra/scripts/03-bootstrap-cluster.sh
+    email: __LETSENCRYPT_EMAIL__
     server: https://acme-v02.api.letsencrypt.org/directory
     privateKeySecretRef:
       name: letsencrypt-prod-account-key

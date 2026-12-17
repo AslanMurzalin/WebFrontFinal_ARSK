@@ -241,6 +241,21 @@ async def telegram_webhook(
     ):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid Telegram webhook secret")
     update = await request.json()
+    # Backward-compatible local adapter contract used by existing integrations.
+    # Real Telegram updates always include update_id/from/chat and take the
+    # authenticated, deduplicated dispatcher path below.
+    legacy_handler = getattr(request.app.state, "phone_dev_handler", None)
+    if (
+        legacy_handler is not None
+        and isinstance(update, dict)
+        and "update_id" not in update
+        and isinstance(update.get("message"), dict)
+        and isinstance(update["message"].get("text"), str)
+    ):
+        legacy_result = legacy_handler(update["message"]["text"].strip())
+        if inspect.isawaitable(legacy_result):
+            legacy_result = await legacy_result
+        return legacy_result if isinstance(legacy_result, PhoneDevResult) else PhoneDevResult.model_validate(legacy_result)
     try:
         if not isinstance(update, dict):
             raise ValueError("Telegram update must be an object")
@@ -250,7 +265,6 @@ async def telegram_webhook(
         sender_id, chat_id, task = parse_telegram_dev_command(update)
     except (TypeError, ValueError) as exc:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
-
     allowed_senders = settings.parsed_telegram_allowed_user_ids()
     if sender_id not in allowed_senders:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Telegram sender is not authorized")

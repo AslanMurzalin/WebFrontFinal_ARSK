@@ -32,6 +32,8 @@ class Settings(BaseSettings):
     telegram_webhook_secret: str = "dev-telegram-webhook-secret"
     telegram_allowed_user_ids: str = ""
     auth_register_rate_limit: int = 3
+    otel_exporter_otlp_endpoint: str = ""
+    otel_service_name: str = "webfront"
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 

@@ -29,3 +29,20 @@ output "route53_zone_id" {
 output "github_deploy_role_arn" {
   value = aws_iam_role.github_deploy.arn
 }
+
+output "route53_name_servers" {
+  description = "Put these 4 NS records at your domain registrar"
+  value       = aws_route53_zone.primary.name_servers
+}
+
+output "app_secret_name" {
+  value = aws_secretsmanager_secret.app.name
+}
+
+output "integration_secret_name" {
+  value = aws_secretsmanager_secret.integrations.name
+}
+
+output "aws_region" {
+  value = var.aws_region
+}
