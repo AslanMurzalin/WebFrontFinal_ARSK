@@ -29,3 +29,21 @@ def test_cluster_issuer_uses_acme_without_committed_keys() -> None:
     assert issuer["spec"]["acme"]["server"].startswith("https://acme")
     assert "privateKeySecretRef" in issuer["spec"]["acme"]
     assert "tls.key" not in issuer_path.read_text()
+
+
+def test_terraform_plan_workflow_requires_remote_state_lock() -> None:
+    workflow = Path(".github/workflows/terraform-plan.yml").read_text(encoding="utf-8")
+    assert "terraform init" in workflow
+    assert 'dynamodb_table=qazcord-tflock' in workflow
+    assert "terraform plan" in workflow
+    assert "-lock=false" not in workflow
+    assert "-lock-timeout=5m" in workflow
+    assert "set -o pipefail" in workflow
+
+
+def test_terraform_plan_role_can_acquire_remote_state_lock() -> None:
+    iam = Path("infra/terraform/iam.tf").read_text(encoding="utf-8")
+    assert 'Sid    = "TerraformStateLock"' in iam
+    for action in ("dynamodb:DescribeTable", "dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:DeleteItem"):
+        assert action in iam
+    assert 'table/qazcord-tflock"' in iam
